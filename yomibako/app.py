@@ -28,7 +28,7 @@ from .config import Config
 from .files import FileError
 from .probe import OPEN_WAIT
 from .scanner import ScanWorker, is_local, real_path
-from .shelves import LOCAL, VISIBLE, purge
+from .shelves import LOCAL, VISIBLE, fresh, purge
 from .uploads import Upload, free_space, remove_leftovers
 
 COOKIE = "yomibako_session"
@@ -243,11 +243,11 @@ def end_session(session_id: int, user: Account, db: Db):
 
 # --- Bibliothek -------------------------------------------------------------
 
-BOOK_COLUMNS = """
+BOOK_COLUMNS = f"""
     b.id, b.shelf_id AS series_id, b.path, b.title, b.position, b.page_count, b.error, b.added_at,
     b.size, b.mtime,
     s.title AS series_title, p.page, coalesce(p.completed, 0) AS completed,
-    p.updated_at AS read_at
+    p.updated_at AS read_at, {fresh()} AS fresh
 """
 BOOK_TABLES = """
     books b JOIN series s ON s.id = b.shelf_id
@@ -264,6 +264,7 @@ def book_json(row: sqlite3.Row, online: bool) -> dict:
     data = dict(row)
     data["version"] = version(row)
     data["completed"] = bool(row["completed"])
+    data["fresh"] = bool(row["fresh"])
     data["available"] = online or is_local(row["path"])
     del data["size"], data["mtime"], data["path"]
     return data
@@ -295,7 +296,8 @@ def series_query(user: dict) -> str:
            CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art,
            max(b.added_at) AS added_at, count(*) AS book_count,
            max(substr(b.path, 1, :length) = :local) AS has_local,
-           sum(coalesce(p.completed, 0)) AS read_count, max(p.updated_at) AS read_at,
+           sum(coalesce(p.completed, 0)) AS read_count, sum({fresh()}) AS fresh,
+           max(p.updated_at) AS read_at,
            c.id AS cover_id, c.mtime, c.size
     FROM series s LEFT JOIN metadata m ON m.series_id = s.id
     JOIN books b ON b.shelf_id = s.id AND {VISIBLE} AND {allowed(user)}
@@ -462,13 +464,20 @@ def save_progress(
 ) -> None:
     # Einmal beendete Bücher bleiben beim erneuten Durchblättern „gelesen“.
     db.execute(
-        "INSERT INTO progress (user_id, book_id, page, completed, updated_at)"
-        " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET"
+        "INSERT INTO progress (user_id, book_id, page, completed, updated_at, started_at)"
+        " VALUES (:user, :book, :page, :completed, :at, :at) ON CONFLICT DO UPDATE SET"
         " page = CASE WHEN excluded.updated_at >= updated_at THEN excluded.page ELSE page END,"
         " hidden = CASE WHEN excluded.updated_at >= updated_at THEN 0 ELSE hidden END,"
         " completed = max(completed, excluded.completed),"
-        " updated_at = max(updated_at, excluded.updated_at)",
-        (user_id, book_id, page, completed, at or time.time()),
+        " updated_at = max(updated_at, excluded.updated_at),"
+        " started_at = min(started_at, excluded.started_at)",
+        {
+            "user": user_id,
+            "book": book_id,
+            "page": page,
+            "completed": completed,
+            "at": at or time.time(),
+        },
     )
 
 

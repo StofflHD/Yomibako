@@ -87,7 +87,7 @@
               <div class="book"><strong>{book.title}</strong><span class="error">Nicht lesbar. {book.error}</span></div>
             {:else}
               <a class={['book', { completed: book.completed, faded: !book.available && !isSaved(book) }]} href="#/read/{book.id}">
-                <strong>{book.title}</strong>
+                <strong>{book.title}{#if book.fresh}{' '}<span class="fresh">Neu</span>{/if}</strong>
                 <span class="muted">
                   {#if isSaved(book)}Offline gespeichert,{' '}{/if}{#if !book.available}{isSaved(book) ? `${book.page_count} Seiten` : 'Nicht erreichbar'}{:else if book.completed}Gelesen, {book.page_count} Seiten
                   {:else if book.read_at}Seite {book.page + 1} von {book.page_count}
@@ -122,6 +122,7 @@
   a.book:hover strong { color: var(--accent); }
   .away { padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); }
   .faded { opacity: 0.55; }
+  .fresh { margin-left: 4px; padding: 1px 7px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; font-weight: 600; }
   .completed strong { font-weight: 500; color: var(--muted); }
   .actions { display: flex; }
   .actions button { text-align: right; font-variant-numeric: tabular-nums; }

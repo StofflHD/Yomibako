@@ -1,12 +1,13 @@
 import io
 
 import pytest
-from conftest import HEADERS
+from conftest import HEADERS, make_cbz
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from yomibako import auth
 from yomibako.auth import LoginLimiter
+from yomibako.scanner import scan
 
 
 def series(client, title="Testserie"):
@@ -208,6 +209,46 @@ def test_app_files(app):
         worker = client.get("/sw.js")
         assert "javascript" in worker.headers["content-type"]
         assert worker.headers["cache-control"] == "no-cache"
+
+
+def test_new_volume_in_a_started_series(admin, reader, library, db):
+    item = series(reader)
+    assert not any(b["fresh"] for b in item["books"])
+    url = f"/api/books/{item['books'][0]['id']}/progress"
+    reader.put(url, json={"page": 1})
+
+    def state(client):
+        books = client.get(f"/api/series/{item['id']}").json()["books"]
+        listed = next(s for s in client.get("/api/series").json() if s["id"] == item["id"])
+        return [b["title"] for b in books if b["fresh"]], listed["fresh"]
+
+    # Was schon beim Beginnen da war, ist nicht neu.
+    assert state(reader) == ([], 0)
+    make_cbz(library.media_dir / "Testserie" / "Band 11.cbz")
+    make_cbz(library.media_dir / "Testserie" / "Band 12.cbz")
+    scan(db, library.media_dir)
+    reader.put(url, json={"page": 2})  # Weiterlesen ändert daran nichts
+    assert state(reader) == (["Band 11", "Band 12"], 2)
+    assert state(admin) == ([], 0)  # hat die Serie nicht angefangen
+    assert state(TestClient(admin.app, headers=HEADERS)) == ([], 0)
+
+    book = reader.get(f"/api/series/{item['id']}").json()["books"][3]
+    reader.put(f"/api/books/{book['id']}/progress", json={"page": 0})
+    assert state(reader) == (["Band 12"], 1)
+    with db:
+        db.execute("UPDATE books SET added_at = added_at - 31 * 86400")
+        db.execute("UPDATE progress SET started_at = started_at - 40 * 86400")
+    assert state(reader) == ([], 0)
+
+
+def test_local_copy_is_not_new(reader, admin, library):
+    item = series(reader)
+    reader.put(f"/api/books/{item['books'][0]['id']}/progress", json={"page": 1})
+    copy = library.upload_dir / "Testserie" / "Band 2.cbz"
+    make_cbz(copy)
+    admin.app.state.scanner.scan_local()
+    books = reader.get(f"/api/series/{item['id']}").json()["books"]
+    assert len(books) == 3 and not any(b["fresh"] for b in books)
 
 
 def test_hidden_until_opened_again(admin, reader):

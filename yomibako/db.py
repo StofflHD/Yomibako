@@ -121,6 +121,11 @@ MIGRATIONS = [
         cover_url TEXT NOT NULL DEFAULT ''
     );
     """,
+    """
+    -- Wann das Buch begonnen wurde; was danach dazukommt, ist in der Serie neu
+    ALTER TABLE progress ADD COLUMN started_at REAL NOT NULL DEFAULT 0;
+    UPDATE progress SET started_at = updated_at;
+    """,
 ]
 
 

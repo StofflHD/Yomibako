@@ -3,6 +3,7 @@
   import { api, pageUrl } from '../lib/api.js';
   import { offline } from '../lib/offline.svelte.js';
   import { getPlace, notePlace, placeSent } from '../lib/places.js';
+  import { loadDisplay, saveDisplay } from '../lib/display.js';
   import { matchPair, measure } from '../lib/crop.js';
   import { buildSpreads, sectionStart, spreadOf } from '../lib/spreads.js';
   import { app, owner, toast } from '../lib/state.svelte.js';
@@ -15,6 +16,8 @@
   let menu = $state(false);
   let options = $state(false);
   let zoom = $state(1);
+  let display = $state(loadDisplay());
+  $effect(() => saveDisplay(display));
   let settings = $state({ mode: 'single', direction: 'rtl', fit: 'page', crop: false });
   let overview = $state(false);
   let borders = $state({}); // gemessene Ränder je Seite; null = keine
@@ -249,6 +252,7 @@
       o: openOverview,
       r: () => webtoon ? toast('Im Webtoon-Modus bleiben die Ränder stehen.') : change({ crop: !settings.crop }),
       v: shift,
+      s: () => (display.sepia = !display.sepia),
       m: () => (menu = !menu),
       '+': () => setZoom(zoom + 0.25),
       '-': () => setZoom(zoom - 0.25),
@@ -360,6 +364,10 @@
     {/if}
   </div>
 
+  <!-- Farbflächen statt CSS-Filter: Die wären bei langen Webtoons zu langsam. -->
+  {#if display.sepia}<div class="sepia"></div>{/if}
+  {#if display.brightness < 100}<div class="dim" style:opacity={1 - display.brightness / 100}></div>{/if}
+
   {#if overview}
     <div class="overview" role="dialog" aria-modal="true" aria-label="Seitenübersicht">
       <div class="bar top">
@@ -414,6 +422,15 @@
               <option value="crop">Abschneiden</option>
             </select>
           </label>
+          <label>Farbton
+            <select value={display.sepia ? 'sepia' : 'normal'} onchange={(e) => (display.sepia = e.currentTarget.value === 'sepia')}>
+              <option value="normal">Normal</option>
+              <option value="sepia">Sepia</option>
+            </select>
+          </label>
+          <label>Helligkeit, {display.brightness} %
+            <input type="range" min="30" max="100" step="5" bind:value={display.brightness} aria-label="Helligkeit" />
+          </label>
           {#if settings.mode === 'double'}<button onclick={shift}>Um eine Seite versetzen</button>{/if}
           <div class="zoom">
             <button onclick={() => setZoom(zoom - 0.25)} aria-label="Verkleinern">−</button>
@@ -459,6 +476,10 @@
   .end { padding: 48px 16px 120px; text-align: center; }
   .failed { display: grid; place-items: center; min-height: 50vh; margin: auto; padding: 20px; color: #a0a8ac; }
 
+  .sepia, .dim { position: fixed; inset: 0; pointer-events: none; }
+  .sepia { background: #f3dcb2; mix-blend-mode: multiply; }
+  .dim { z-index: 20; background: #000; } /* auch über Leisten und Übersicht */
+
   .open-menu {
     position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; opacity: 0;
     background: #1c1f22; color: #eceeee; border-color: #4a5156; pointer-events: none;
@@ -493,6 +514,7 @@
   @media (max-width: 480px) { .actions { gap: 5px; } .actions button { font-size: 0.82rem; padding: 0 3px; } }
   .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
   .options select { width: 100%; }
+  .options input { width: 100%; padding: 0; border: 0; background: none; accent-color: #ff7a63; }
   .zoom { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
   .message { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 20px; text-align: center; }
 </style>

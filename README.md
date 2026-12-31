@@ -10,12 +10,12 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 
 ## Funktionen
 
-- **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch.
+- **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch. Helligkeit und Sepia gelten pro Gerät.
 - **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Beim Anmelden lassen sie sich ins Konto übernehmen.
 - **Als App und offline:** Auf Handy, Tablet und PC installieren und einzelne Bücher ohne Verbindung lesen
 - **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
-- **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen.
+- **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen. Kommt in einer angefangenen Serie ein Band dazu, ist er als „Neu“ markiert, bis du ihn öffnest, höchstens 30 Tage.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.
@@ -174,6 +174,7 @@ Lesen geht ohne Anmeldung, solange du unter **Verwaltung → Zugriff** nichts an
 | O | Seitenübersicht |
 | R | Ränder abschneiden an / aus |
 | V | Doppelseiten versetzen |
+| S | Sepia an / aus |
 | M | Menü |
 | F | Vollbild |
 | + / − / 0 | Zoom |

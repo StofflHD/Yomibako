@@ -21,13 +21,28 @@ LOCAL = "@lokal/"
 VISIBLE = "NOT b.missing AND b.hidden_by IS NULL"
 
 
+def fresh(table: str = "b") -> str:
+    """SQL-Bedingung: Band kam dazu, nachdem :user die Serie begonnen hat, und ist noch zu.
+
+    Nach 30 Tagen ist auch ein ungeöffneter Band nicht mehr neu.
+    """
+    return (
+        f"({table}.error IS NULL AND {table}.added_at > strftime('%s', 'now') - 30 * 86400"
+        f" AND NOT EXISTS (SELECT 1 FROM progress o WHERE o.book_id = {table}.id"
+        " AND o.user_id = :user)"
+        " AND EXISTS (SELECT 1 FROM progress q JOIN books r ON r.id = q.book_id"
+        f" WHERE q.user_id = :user AND r.shelf_id = {table}.shelf_id"
+        f" AND q.started_at < {table}.added_at))"
+    )
+
+
 def arrange(db: sqlite3.Connection) -> None:
     with db:
         # Lokaler und NAS-Scan können gleichzeitig hier ankommen.
         db.execute("BEGIN IMMEDIATE")
         books = db.execute(
             "SELECT b.id, b.series_id, b.shelf_id, b.hidden_by, b.path, b.title, b.position,"
-            " b.page_count, b.error, s.title AS series"
+            " b.page_count, b.error, b.added_at, s.title AS series"
             " FROM books b JOIN series s ON s.id = b.series_id WHERE NOT b.missing"
         ).fetchall()
         remote = defaultdict(set)
@@ -78,6 +93,11 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
         if twin != book["hidden_by"]:
             db.execute("UPDATE books SET hidden_by = ? WHERE id = ?", (twin, book["id"]))
         if twin:
+            # Dasselbe Buch noch einmal ist kein neues.
+            db.execute(
+                "UPDATE books SET added_at = min(added_at, ?) WHERE id = ?",
+                (book["added_at"], twin),
+            )
             hand_over(db, book["id"], twin)
         elif book["hidden_by"]:
             # Die lokale Kopie wurde gelöscht: Der Fortschritt geht zurück.
@@ -93,14 +113,17 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
 def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
     """Gibt Fortschritt, Lesezeichen und Seitenpaare an die andere Kopie weiter."""
     db.execute(
-        "INSERT INTO progress (user_id, book_id, page, completed, updated_at, hidden)"
-        " SELECT user_id, ?, page, completed, updated_at, hidden FROM progress"
+        "INSERT INTO progress"
+        " (user_id, book_id, page, completed, updated_at, hidden, started_at)"
+        " SELECT user_id, ?, page, completed, updated_at, hidden, started_at"
+        " FROM progress"
         " WHERE book_id = ? ON CONFLICT DO UPDATE SET"
         " page = CASE WHEN excluded.updated_at > updated_at THEN excluded.page ELSE page END,"
         " hidden = CASE WHEN excluded.updated_at > updated_at THEN excluded.hidden"
         " ELSE hidden END,"
         " completed = max(completed, excluded.completed),"
-        " updated_at = max(updated_at, excluded.updated_at)",
+        " updated_at = max(updated_at, excluded.updated_at),"
+        " started_at = min(started_at, excluded.started_at)",
         (target, source),
     )
     db.execute("UPDATE OR IGNORE bookmarks SET book_id = ? WHERE book_id = ?", (target, source))

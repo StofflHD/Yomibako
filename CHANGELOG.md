@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.14.0
+
+- Reader: Helligkeit und Sepia, einstellbar je Gerät
+- „Neu“-Hinweis an Bänden, die in einer angefangenen Serie dazukommen
+
 ## 0.13.0
 
 - Metadaten von AniList: Beschreibung, Autor, Genres und Cover holen, Treffer selbst bestätigen. Standardmäßig aus.

@@ -211,3 +211,24 @@ test('Offline lesen und den Lesestand nachtragen', async ({ page, context }) => 
   await expect(page.getByText('Noch nichts gespeichert.')).toBeVisible();
   expect(await page.evaluate(async () => (await caches.keys()).filter((name) => name.includes('book')))).toEqual([]);
 });
+
+test('Helligkeit und Sepia gelten auf diesem Gerät', async ({ page }) => {
+  await openBook(page, 'Bergwacht', 'Band 2');
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await page.getByLabel('Farbton').selectOption('sepia');
+  await page.getByLabel('Helligkeit').fill('50');
+  await expect(page.getByText('Helligkeit, 50 %')).toBeVisible();
+  await expect(page.locator('.dim')).toHaveCSS('opacity', '0.5');
+  // Die Farbflächen dürfen das Tippen nicht abfangen.
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await page.keyboard.press('Escape');
+  const { width, height } = page.viewportSize();
+  await page.mouse.click(width * 0.1, height / 2);
+  await expect(pageImage(page, 2)).toBeVisible();
+  await page.reload();
+  await expect(pageImage(page, 2)).toBeVisible();
+  await expect(page.locator('.sepia')).toHaveCount(1);
+  await page.keyboard.press('s');
+  await expect(page.locator('.sepia')).toHaveCount(0);
+});

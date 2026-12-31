@@ -136,14 +136,17 @@ def take_over(db: sqlite3.Connection, guest_id: int, user_id: int) -> None:
     both = (user_id, guest_id)
     with db:
         db.execute(
-            "INSERT INTO progress (user_id, book_id, page, completed, updated_at, hidden)"
-            " SELECT ?, book_id, page, completed, updated_at, hidden FROM progress"
+            "INSERT INTO progress"
+            " (user_id, book_id, page, completed, updated_at, hidden, started_at)"
+            " SELECT ?, book_id, page, completed, updated_at, hidden, started_at"
+            " FROM progress"
             " WHERE user_id = ? ON CONFLICT DO UPDATE SET"
             " page = CASE WHEN excluded.updated_at > updated_at THEN excluded.page ELSE page END,"
             " hidden = CASE WHEN excluded.updated_at > updated_at THEN excluded.hidden"
             " ELSE hidden END,"
             " completed = max(completed, excluded.completed),"
-            " updated_at = max(updated_at, excluded.updated_at)",
+            " updated_at = max(updated_at, excluded.updated_at),"
+            " started_at = min(started_at, excluded.started_at)",
             both,
         )
         for table in ("bookmarks", "series_settings", "book_settings"):
