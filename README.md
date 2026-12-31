@@ -11,7 +11,8 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 ## Funktionen
 
 - **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch.
-- **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Nur Dateien und Verwaltung sind mit Passwort geschützt.
+- **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Beim Anmelden lassen sie sich ins Konto übernehmen.
+- **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
@@ -147,7 +148,7 @@ yomibako user-password admin
 
 Die [Anleitung](docs/reverse-proxy.md) zeigt Schritt für Schritt Nginx Proxy Manager, nginx, Caddy und Traefik.
 
-Lesen geht ohne Anmeldung. Stelle Yomibako deshalb nicht ungeschützt ins Internet, sondern nutze es im Heimnetz oder per VPN, oder schalte im Proxy eine Anmeldung davor.
+Lesen geht ohne Anmeldung, solange du unter **Verwaltung → Zugriff** nichts anderes einstellst. Dort kannst du auch einzelne Ordner schützen: Sie und alles darin sehen nur die ausgewählten Konten und Admins. Benennst du einen geschützten Ordner um, zieht der Schutz mit um. Verteilst du seinen Inhalt auf dem NAS auf andere Ordner, prüfe danach die Einstellung. Stelle Yomibako deshalb nicht ungeschützt ins Internet, sondern nutze es im Heimnetz oder per VPN, oder schalte im Proxy eine Anmeldung davor.
 
 ## Tastatur
 

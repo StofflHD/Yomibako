@@ -149,3 +149,55 @@ test('Sichern und wiederherstellen', async ({ page }) => {
   await expect(panel.getByText('Vor einer Wiederherstellung')).toBeVisible();
   await expect(page.locator('li strong', { hasText: 'spaeter' })).toHaveCount(0);
 });
+
+test('Zugriff einschränken und Lesestand übernehmen', async ({ page, browser, baseURL }) => {
+  const other = await browser.newContext({ baseURL });
+  const visitor = await other.newPage();
+  await visitor.goto('/#/library');
+  await visitor.getByRole('link', { name: 'Glasstadt' }).click();
+  await visitor.locator('a.book', { hasText: 'Band 1' }).click();
+  await expect(visitor.getByAltText('Seite 1', { exact: true })).toBeVisible();
+  const saved = visitor.waitForResponse((r) => r.url().endsWith('/progress') && r.ok());
+  await visitor.keyboard.press('ArrowLeft');
+  await visitor.keyboard.press('b');
+  await expect(visitor.getByText('Seite 2 gemerkt')).toBeVisible();
+  await saved;
+
+  await login(page, '/#/admin');
+  await expect(page.getByRole('heading', { name: 'Verwaltung' })).toBeVisible();
+  const reader = `leser${Date.now()}`;
+  await page.getByLabel('Benutzername').fill(reader);
+  await page.getByLabel(/^Passwort/).fill('geheim-456');
+  await page.getByRole('button', { name: 'Benutzer anlegen' }).click();
+  const panel = page.getByRole('region', { name: 'Zugriff' });
+  await panel.getByLabel('Ordner schützen').selectOption('Glasstadt');
+  await panel.getByRole('button', { name: 'Schützen', exact: true }).click();
+  const lock = panel.getByRole('listitem', { name: 'Glasstadt' });
+  await expect(lock.getByText(/Bücher/)).toBeVisible();
+  await visitor.goto('/#/library');
+  await expect(visitor.getByRole('link', { name: 'Bergwacht' })).toBeVisible();
+  await expect(visitor.getByRole('link', { name: 'Glasstadt' })).toHaveCount(0);
+
+  await lock.getByLabel(reader).check();
+  await panel.getByLabel('Lesen nur mit Anmeldung').check();
+  await expect(page.getByText('nur noch mit Anmeldung.')).toBeVisible();
+
+  // Auch in einer offenen Seite erscheint jetzt die Anmeldung.
+  await visitor.getByRole('link', { name: 'Start' }).click();
+  await expect(visitor.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+  await expect(visitor.getByRole('navigation').getByRole('link')).toHaveCount(0);
+  await visitor.getByLabel('Benutzername').fill(reader);
+  await visitor.getByLabel('Passwort').fill('geheim-456');
+  await visitor.getByLabel(/ein Buch und ein Lesezeichen/).check();
+
+  await visitor.locator('form').getByRole('button', { name: 'Anmelden' }).click();
+  await visitor.getByRole('link', { name: 'Lesezeichen' }).click();
+  await expect(visitor.getByText('Glasstadt').first()).toBeVisible();
+
+  // Aufräumen, denn die anderen Tests lesen ohne Anmeldung.
+  await panel.getByLabel('Lesen nur mit Anmeldung').uncheck();
+  page.once('dialog', (dialog) => dialog.accept());
+  await lock.getByRole('button', { name: 'Schutz aufheben' }).click();
+  await expect(lock).toHaveCount(0);
+  await other.close();
+});

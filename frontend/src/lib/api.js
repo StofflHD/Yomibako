@@ -38,8 +38,8 @@ async function request(method, path, body, options = {}, retry = true) {
     throw new Error('Der Server ist nicht erreichbar.');
   }
   if (response.status === 401 && path !== '/login') {
-    if (/^\/(admin|me|logout)/.test(path)) {
-      app.user = { id: 0, username: '', role: 'guest' }; // Anmeldung abgelaufen
+    if (/^\/(admin|me|logout)/.test(path) || response.headers.has('X-Yomibako-Login')) {
+      await loadUser().catch(() => {}); // Anmeldung abgelaufen oder neuerdings nötig
     } else if (retry) {
       await openProfile().catch(() => {});
       return request(method, path, body, options, false);
@@ -52,6 +52,17 @@ async function request(method, path, body, options = {}, retry = true) {
     throw new Error(typeof detail === 'string' ? detail : 'Das hat nicht geklappt.');
   }
   return data;
+}
+
+export async function loadUser() {
+  app.user = await request('GET', '/me'); // nicht auf Änderungen warten: eine davon ruft das hier auf
+  return app.user;
+}
+
+/** Fragt neu ab, was sich dieser Browser ohne Anmeldung gemerkt hat. */
+export async function refreshBrowser() {
+  const { id, browser } = await read('/me');
+  if (id === app.user.id) app.user.browser = browser;
 }
 
 export const api = {

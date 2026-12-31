@@ -18,7 +18,13 @@ def test_reading_is_open_and_the_rest_is_not(app):
     """Ohne Anmeldung: lesen ja, verwalten und fremde Konten nein."""
     from yomibako.app import api
 
-    account = {"/api/logout", "/api/me/password", "/api/me/sessions", "/api/me/sessions/1"}
+    account = {
+        "/api/logout",
+        "/api/me/take-over",
+        "/api/me/password",
+        "/api/me/sessions",
+        "/api/me/sessions/1",
+    }
     with TestClient(app, headers=HEADERS) as client:
         client.post("/api/profile")
         checked = 0
@@ -31,6 +37,7 @@ def test_reading_is_open_and_the_rest_is_not(app):
                 "session_id",
                 "user_id",
                 "page",
+                "lock_id",
                 "name",
             ):
                 url = url.replace(f"{{{name}}}", "1")
@@ -50,7 +57,8 @@ def guests(db):
 
 def test_visitor_gets_a_profile_only_when_needed(app, db):
     with TestClient(app, headers=HEADERS) as client:
-        assert client.get("/api/me").json() == {"id": 0, "username": "", "role": "guest"}
+        me = client.get("/api/me").json()
+        assert (me["id"], me["role"], me["login_required"]) == (0, "guest", False)
         book = series(client)["books"][0]
         assert client.get(f"/api/books/{book['id']}/pages/0").status_code == 200
         url = f"/api/books/{book['id']}/progress"

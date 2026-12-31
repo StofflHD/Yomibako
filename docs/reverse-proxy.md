@@ -95,6 +95,6 @@ Hast du den Schritt vergessen, zeigt dir die Verwaltung den fertigen Befehl mit 
 
 ## Gut zu wissen
 
-- **Lesen geht ohne Anmeldung.** Jeder, der den Proxy-Host erreicht, kann deine Mangas lesen. Gib ihn deshalb nicht ungeschützt ins Internet frei, sondern nur ins Heimnetz oder VPN, oder schalte im Proxy eine Anmeldung davor (Access List, Authelia, Authentik).
+- **Lesen geht ohne Anmeldung,** wenn du es nicht unter Verwaltung → Zugriff umstellst. Jeder, der den Proxy-Host erreicht, kann deine Mangas lesen. Gib ihn deshalb nicht ungeschützt ins Internet frei, sondern nur ins Heimnetz oder VPN, oder schalte im Proxy eine Anmeldung davor (Access List, Authelia, Authentik).
 - **Der Lesestand hängt am Namen.** Browser merken sich Cookies pro Adresse. Was du vorher unter `http://192.168.1.50:8080` ohne Konto gelesen hast, erscheint unter dem neuen Namen nicht. Mit einem Konto spielt das keine Rolle.
 - **Upload bricht mit „Der Reverse Proxy lässt so große Dateien nicht durch“ ab?** Dann fehlt `client_max_body_size 0;`.

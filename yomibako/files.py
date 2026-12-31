@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 from pathlib import Path, PurePosixPath
 
+from .access import inside, move_locks
 from .archive import ARCHIVE_TYPES, book_title, natural_key
 from .rar import PART, is_later_name, is_volume, later_volumes
 from .scanner import ensure_series, is_local, refresh_series, series_path
@@ -60,10 +61,6 @@ def resolve(root: Path, path: str) -> Path:
 
 def join(folder: str, name: str) -> str:
     return f"{folder}/{name}" if folder else name
-
-
-def inside(path: str, folder: str) -> bool:
-    return path == folder or path.startswith(folder + "/")
 
 
 def local_books(db: sqlite3.Connection, visible: bool = True) -> dict[str, sqlite3.Row]:
@@ -221,6 +218,7 @@ def move_records(db: sqlite3.Connection, source: str, target: str) -> set[int]:
         return target + path.removeprefix(source)
 
     with db:
+        move_locks(db, source, target)
         # Am Ziel liegt keine Datei. Einträge dort gehören zu gelöschten Büchern.
         for row in db.execute("SELECT id, path FROM books").fetchall():
             if inside(row["path"], target):

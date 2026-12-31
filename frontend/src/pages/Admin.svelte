@@ -1,6 +1,7 @@
 <script>
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.js';
+  import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
@@ -114,11 +115,11 @@
     {/if}
   {/if}
 
-  <Backups />
+  <Access {users} />
 
   <section class="panel">
     <h2>Benutzer</h2>
-    <p class="muted">Lesen geht ohne Konto. Eins brauchst du für die Verwaltung oder für denselben Lesestand auf mehreren Geräten.</p>
+    <p class="muted">Ein Konto brauchst du für die Verwaltung, für geschützte Ordner und für denselben Lesestand auf mehreren Geräten.</p>
     <ul class="list">
       {#each users as user (user.id)}
         <li class="row spread">
@@ -153,6 +154,8 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary">Benutzer anlegen</button>
   </form>
+
+  <Backups />
 </div>
 
 <style>

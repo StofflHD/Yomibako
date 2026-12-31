@@ -99,6 +99,16 @@ MIGRATIONS = [
     """
     ALTER TABLE progress ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+    -- Geschützte Ordner; Pfade wie in books, ohne Schrägstrich am Ende
+    CREATE TABLE locks (id INTEGER PRIMARY KEY, path TEXT NOT NULL);
+    CREATE TABLE lock_users (
+        lock_id INTEGER NOT NULL REFERENCES locks(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (lock_id, user_id)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 

@@ -157,3 +157,16 @@ test('„Weiterlesen“ bearbeiten', async ({ page }) => {
   await page.goto('/#/');
   await expect(page.getByText('Band 1 · Seite 2 von 12')).toBeVisible();
 });
+
+test('Die Bibliothek lädt nur bei Änderungen neu', async ({ page }) => {
+  let calls = 0;
+  page.on('request', (request) => (calls += request.url().includes('/api/series?')));
+  await page.goto('/#/library');
+  await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(calls).toBe(1);
+  await page.getByLabel('Titel oder Autor suchen').fill('Zwei');
+  await expect(page.getByRole('link', { name: 'Bergwacht' })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(calls).toBe(2);
+});

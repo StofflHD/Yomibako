@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from . import db as database
 from . import rar
+from .access import follow_renames
 from .archive import (
     ARCHIVE_TYPES,
     Book,
@@ -158,6 +159,9 @@ def scan(
     renamed = match_renames(new, gone)
     moved_away = {row["path"] for row in renamed.values()}
     present_series = {known[p]["series_id"] for p in found if p in known}
+
+    # Vor den Büchern, damit keins auch nur kurz ohne Schutz erscheint.
+    follow_renames(db, {p for p in found if p in known}, {p: r["path"] for p, r in renamed.items()})
 
     touched: set[int] = set()
     stats = {"added": 0, "changed": 0, "removed": 0, "errors": 0}

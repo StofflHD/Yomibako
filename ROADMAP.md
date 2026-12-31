@@ -1,17 +1,20 @@
 # Roadmap
 
-Stand: Version 0.9.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.10.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Als Nächstes
 
-- [ ] **Geschützte Ordner:** Lesen geht ohne Anmeldung. Einzelne Ordner, etwa mit Altersfreigabe, sollen nur für bestimmte Konten sichtbar sein.
-- [ ] **Schalter „Lesen nur mit Anmeldung“** in der Verwaltung, standardmäßig aus. Konten und Lesestände bleiben beim Umschalten erhalten.
-- [ ] **Lesestand mitnehmen:** Fortschritt und Lesezeichen eines Browsers beim Anmelden ins Konto übernehmen
 - [ ] **PDF** lesen
 - [ ] **Installierbare Web-App (PWA)** mit Offline-Lesen einzelner Bände
 
 ## Später
 
+- [ ] **Kleinere Bilder fürs Handy**, spart Daten unterwegs per VPN
+- [ ] **Helligkeit und Sepia** im Reader
+- [ ] **„Neu“-Hinweis**, wenn in einer angefangenen Serie ein Band dazukommt
+- [ ] **Fehlende Bände anzeigen**, etwa „Band 4 fehlt“
+- [ ] **Serien ausblenden**, auch unter „Als Nächstes“
+- [ ] **Papierkorb** für gelöschte lokale Dateien
 - [ ] **Metadaten bearbeiten:** Titel, Autor, Beschreibung und Cover im Browser ändern
 - [ ] **AniList:** Metadaten holen und Lesefortschritt übertragen, standardmäßig aus
 - [ ] **OPDS und Mihon-Anbindung**, um in anderen Apps zu lesen

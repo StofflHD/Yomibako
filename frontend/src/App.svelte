@@ -1,5 +1,5 @@
 <script>
-  import { api } from './lib/api.js';
+  import { loadUser } from './lib/api.js';
   import { app, toast } from './lib/state.svelte.js';
   import Admin from './pages/Admin.svelte';
   import Bookmarks from './pages/Bookmarks.svelte';
@@ -18,7 +18,7 @@
     loading = true;
     offline = '';
     try {
-      app.user = await api.get('/me');
+      await loadUser();
     } catch (error) {
       offline = error.message;
     }
@@ -30,13 +30,15 @@
   const adminPages = { files: Files, admin: Admin };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
+  const closed = $derived(guest && app.user.login_required);
   const Page = $derived.by(() => {
+    if (closed) return Login;
     const { page } = app.route;
     if (adminPages[page]) return admin ? adminPages[page] : Login;
     if (page === 'login' && guest) return Login;
     return pages[page] ?? Home;
   });
-  const links = $derived([
+  const links = $derived(closed ? [] : [
     ['', 'Start'],
     ['library', 'Bibliothek'],
     ['bookmarks', 'Lesezeichen'],
@@ -54,7 +56,7 @@
   <main class="stack"><p>{offline}</p><button onclick={start}>Erneut versuchen</button></main>
 {:else if loading}
   <!-- kurz leer, statt die falsche Navigation aufblitzen zu lassen -->
-{:else if app.route.page === 'read'}
+{:else if app.route.page === 'read' && !closed}
   {#key app.route.id}<Reader id={app.route.id} />{/key}
 {:else}
   <header>

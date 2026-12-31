@@ -1,6 +1,6 @@
 <script>
-  import { api } from './api.js';
-  import { app, toast } from './state.svelte.js';
+  import { api, loadUser } from './api.js';
+  import { toast } from './state.svelte.js';
 
   let data = $state(null);
   let busy = $state(false);
@@ -30,7 +30,7 @@
     'Der jetzige Stand wird vorher gesichert. Danach musst du dich neu anmelden.';
   async function restored() {
     toast('Wiederhergestellt. Bitte melde dich neu an.');
-    app.user = await api.get('/me');
+    await loadUser();
   }
   function restore(backup) {
     if (!confirm(question(`Sicherung vom ${date(backup.created_at)}`))) return;

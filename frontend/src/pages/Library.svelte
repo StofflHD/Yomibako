@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { api } from '../lib/api.js';
   import Grid from '../lib/Grid.svelte';
   import SeriesCover from '../lib/SeriesCover.svelte';
@@ -19,7 +20,7 @@
       history.replaceState(null, '', `#/library?${query}`);
       const result = await api.get(`/series?${query}`);
       if (run === latest) series = result;
-    }, series ? 200 : 0);
+    }, untrack(() => series) ? 200 : 0); // sonst löst jedes Ergebnis die nächste Abfrage aus
     return () => clearTimeout(timer);
   });
 </script>

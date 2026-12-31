@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.10.0
+
+- Geschützte Ordner: Unter Verwaltung → Zugriff festlegen, welche Konten einen Ordner sehen
+- Schalter „Lesen nur mit Anmeldung“, standardmäßig aus
+- Lesestand eines Browsers beim Anmelden oder später unter „Konto“ ins eigene Konto übernehmen
+- Behoben: Die Bibliotheksseite fragte die Serienliste ständig neu ab
+
 ## 0.9.0
 
 - „Weiterlesen“ auf der Startseite lässt sich bearbeiten: Bücher ausblenden, als gelesen markieren oder den Fortschritt zurücksetzen

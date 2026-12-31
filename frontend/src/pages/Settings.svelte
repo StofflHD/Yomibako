@@ -1,5 +1,6 @@
 <script>
-  import { api } from '../lib/api.js';
+  import { api, loadUser, refreshBrowser } from '../lib/api.js';
+  import TakeOver from '../lib/TakeOver.svelte';
   import { app, toast } from '../lib/state.svelte.js';
   import { applyTheme, getTheme } from '../lib/theme.js';
 
@@ -10,7 +11,10 @@
   let sessions = $state([]);
   const guest = app.user.role === 'guest';
   const load = () => api.get('/me/sessions').then((result) => (sessions = result));
-  if (!guest) load();
+  if (!guest) {
+    load();
+    refreshBrowser();
+  }
 
   async function changePassword(event) {
     event.preventDefault();
@@ -30,8 +34,14 @@
   }
   async function logout() {
     await api.post('/logout');
-    app.user = await api.get('/me');
+    await loadUser();
     location.hash = '#/';
+  }
+  async function takeOver() {
+    if (!confirm('In dein Konto übernehmen? Bei Büchern, die es doppelt gibt, gilt der neuere Stand.')) return;
+    await api.post('/me/take-over');
+    toast('Der Lesestand dieses Browsers ist jetzt in deinem Konto.');
+    await loadUser();
   }
   function device(agent) {
     const find = (names) => names.find(([key]) => agent.includes(key))?.[1];
@@ -65,6 +75,13 @@
       <p class="muted">Für denselben Lesestand auf mehreren Geräten kann dir der Admin ein Konto anlegen. <a href="#/login">Anmelden</a></p>
     </section>
   {:else}
+  {#if app.user.browser.books || app.user.browser.bookmarks}
+    <section class="panel stack">
+      <h2>Lesestand dieses Browsers</h2>
+      <p>Ohne Anmeldung wurde hier etwas gemerkt: <TakeOver browser={app.user.browser} />.</p>
+      <div><button onclick={takeOver}>In mein Konto übernehmen</button></div>
+    </section>
+  {/if}
   <form class="panel stack" onsubmit={changePassword}>
     <h2>Passwort ändern</h2>
     <input class="hidden" autocomplete="username" value={app.user.username} readonly tabindex="-1" aria-hidden="true" />
