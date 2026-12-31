@@ -105,11 +105,29 @@ systemctl restart yomibako
 
 ### Sichern
 
-Fortschritt, Lesezeichen und Konten liegen in `/var/lib/yomibako`, ebenso die Uploads:
+Yomibako sichert Lesestände, Lesezeichen und Konten jeden Tag selbst und behält 14 Tage. Unter **Verwaltung → Sicherung** kannst du Sicherungen herunterladen, von Hand anlegen und wiederherstellen, auch in einem frisch installierten Container. Hochgeladene Bücher sind nicht enthalten.
+
+Die Sicherungen liegen in `/var/lib/yomibako/backups`, also im selben Container. Damit sie ihn überleben, binde einen zweiten, beschreibbaren Ordner ein. Auf dem Host, hier für Container `120`:
 
 ```bash
-systemctl stop yomibako && tar czf /root/yomibako-backup.tar.gz --exclude=yomibako/cbr -C /var/lib yomibako; systemctl start yomibako
+pct set 120 -mp1 /pfad/auf/dem/host/yomibako-backup,mp=/mnt/backup && pct reboot 120
 ```
+
+Danach im Container:
+
+```bash
+echo 'YOMIBAKO_BACKUP_COPY_DIR=/mnt/backup' >> /etc/yomibako.env && systemctl restart yomibako
+```
+
+In unprivilegierten Containern sind Benutzer-IDs um 100000 verschoben. So darf Yomibako in den Ordner schreiben, auf dem Host:
+
+```bash
+chown $((100000 + $(pct exec 120 -- id -u yomibako))) /pfad/auf/dem/host/yomibako-backup
+```
+
+Klappt die Kopie nicht, steht der Grund in der Verwaltung.
+
+Alles zusammen, auch die hochgeladenen Bücher, sichert Proxmox selbst mit `vzdump` oder den Backup-Jobs der Weboberfläche.
 
 ### Ohne Setup-Skript
 

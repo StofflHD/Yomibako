@@ -16,6 +16,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
@@ -344,6 +345,7 @@ class ScanWorker:
         self.config = config
         self.status = {"running": False, "finished_at": None, "result": None, "error": None}
         self.local_lock = threading.RLock()
+        self.media_lock = threading.Lock()
         # Meldet sich das NAS zurück, gleich nachsehen, was sich geändert hat.
         self.probe = Probe(config.media_dir, on_return=self.trigger)
         self._media_scan: threading.Thread | None = None
@@ -392,14 +394,26 @@ class ScanWorker:
         return self._media_result
 
     def _media_run(self, retry_broken: bool) -> None:
-        db = database.connect(self.config.db_path)
+        with self.media_lock:
+            db = database.connect(self.config.db_path)
+            try:
+                self._media_result = scan(db, self.config.media_dir, retry_broken)
+                self.probe.forget()
+            except Exception as exc:
+                self._media_result = exc
+            finally:
+                db.close()
+
+    @contextmanager
+    def paused(self):
+        """Solange läuft kein Scan. Nötig, wenn die ganze Datenbank ersetzt wird."""
+        if not self.media_lock.acquire(timeout=10):
+            raise RuntimeError("Gerade läuft ein Scan. Bitte versuch es danach noch einmal.")
         try:
-            self._media_result = scan(db, self.config.media_dir, retry_broken)
-            self.probe.forget()
-        except Exception as exc:
-            self._media_result = exc
+            with self.local_lock:
+                yield
         finally:
-            db.close()
+            self.media_lock.release()
 
     def _run(self) -> None:
         while True:

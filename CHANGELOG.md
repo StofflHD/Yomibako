@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.7.0
+
+- Sicherung in der Verwaltung: Lesestände, Lesezeichen und Konten werden täglich automatisch gesichert und lassen sich herunterladen und wiederherstellen
+- Zweiter Ablageort für Sicherungen über `YOMIBAKO_BACKUP_COPY_DIR`, etwa auf dem NAS
+
 ## 0.6.0
 
 - Unter „Dateien“ lassen sich ganze Ordner samt Unterordnern hochladen, per Knopf oder Drag & Drop. Ordner mit Einzelbildern gehen auch.

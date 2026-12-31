@@ -29,6 +29,16 @@ class Config:
         return Path(_env("UPLOAD_DIR", str(self.data_dir / "uploads")))
 
     @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
+    def backup_copy_dir(self) -> Path | None:
+        """Zweiter Ablageort für Sicherungen, damit sie den Container überleben."""
+        path = _env("BACKUP_COPY_DIR", "")
+        return Path(path) if path else None
+
+    @property
     def db_path(self) -> Path:
         return self.data_dir / "yomibako.db"
 

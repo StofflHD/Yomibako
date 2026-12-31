@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: Version 0.6.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.7.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Als Nächstes
 
@@ -9,7 +9,6 @@ Stand: Version 0.6.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. 
 - [ ] **Lesestand mitnehmen:** Fortschritt und Lesezeichen eines Browsers beim Anmelden ins Konto übernehmen
 - [ ] **PDF** lesen
 - [ ] **Seitenübersicht** im Reader mit kleinen Vorschaubildern
-- [ ] **Sichern und Wiederherstellen** in der Verwaltung, mit automatischer Sicherung der Datenbank
 - [ ] **Installierbare Web-App (PWA)** mit Offline-Lesen einzelner Bände
 
 ## Später

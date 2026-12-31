@@ -1,6 +1,7 @@
 <script>
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.js';
+  import Backups from '../lib/Backups.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
   let users = $state([]);
@@ -112,6 +113,8 @@
       </section>
     {/if}
   {/if}
+
+  <Backups />
 
   <section class="panel">
     <h2>Benutzer</h2>

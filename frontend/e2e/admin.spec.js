@@ -125,3 +125,27 @@ test('Ordner hineinziehen', async ({ page }) => {
   await row(page, 'Gezogen').getByRole('link').click();
   await expect(row(page, 'Kapitel 1')).toContainText('120 Seiten');
 });
+
+test('Sichern und wiederherstellen', async ({ page }) => {
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Sicherung' });
+  await panel.getByRole('button', { name: 'Jetzt sichern' }).click();
+  await expect(panel.getByText('Von Hand')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await panel.getByRole('link', { name: /herunterladen/ }).first().click();
+  const file = await (await download).path();
+
+  await page.getByLabel('Benutzername').fill('spaeter');
+  await page.getByLabel(/^Passwort/).fill('langgenug');
+  await page.getByRole('button', { name: 'Benutzer anlegen' }).click();
+  await expect(page.locator('li strong', { hasText: 'spaeter' })).toBeVisible();
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await panel.getByLabel('Sicherungsdatei').setInputFiles({ name: 'x.db.gz', mimeType: '', buffer: Buffer.from('nix') });
+  await expect(panel.getByRole('alert')).toHaveText('Das ist keine Sicherung von Yomibako.');
+  await panel.getByLabel('Sicherungsdatei').setInputFiles(file);
+  await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+  await login(page, '/#/admin');
+  await expect(panel.getByText('Vor einer Wiederherstellung')).toBeVisible();
+  await expect(page.locator('li strong', { hasText: 'spaeter' })).toHaveCount(0);
+});

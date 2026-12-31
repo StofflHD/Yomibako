@@ -24,7 +24,15 @@ def test_reading_is_open_and_the_rest_is_not(app):
         checked = 0
         for route in api.routes:
             url = route.path
-            for name in ("series_id", "book_id", "bookmark_id", "session_id", "user_id", "page"):
+            for name in (
+                "series_id",
+                "book_id",
+                "bookmark_id",
+                "session_id",
+                "user_id",
+                "page",
+                "name",
+            ):
                 url = url.replace(f"{{{name}}}", "1")
             if url in ("/api/login", "/api/{path:path}"):
                 continue

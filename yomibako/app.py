@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -16,9 +17,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, auth, files, rar
+from . import __version__, auth, backup, files, rar
 from . import db as database
 from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
+from .backup import BackupError, BackupWorker
 from .config import Config
 from .files import FileError
 from .probe import OPEN_WAIT
@@ -703,6 +705,65 @@ def delete_missing(body: Purge, request: Request, admin: Admin, db: Db):
             old.unlink(missing_ok=True)
 
 
+# --- Sicherung --------------------------------------------------------------
+
+
+@api.get("/admin/backups")
+def list_backups(request: Request, admin: Admin):
+    state = request.app.state
+    copy_dir = state.config.backup_copy_dir
+    return {
+        "backups": backup.listing(state.config.backup_dir),
+        "copy_dir": str(copy_dir) if copy_dir else None,
+        "copied_at": state.backups.copied_at,
+        "error": state.backups.error,
+    }
+
+
+@api.post("/admin/backups", status_code=201)
+def create_backup(request: Request, admin: Admin):
+    return {"name": request.app.state.backups.create("manuell")}
+
+
+@api.get("/admin/backups/{name}")
+def download_backup(name: str, request: Request, admin: Admin):
+    path = backup.find(request.app.state.config, name)
+    return FileResponse(path, media_type="application/gzip", filename=name)
+
+
+def replace_database(state, source: Path) -> None:
+    try:
+        with state.scanner.paused(), state.backups.lock:
+            backup.restore(state.config, source)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    state.scanner.trigger()
+
+
+@api.post("/admin/backups/{name}/restore", status_code=204)
+def restore_backup(name: str, request: Request, admin: Admin):
+    state = request.app.state
+    replace_database(state, backup.find(state.config, name))
+
+
+# Wie beim Upload von Büchern: die Datei roh im Body.
+@api.post("/admin/backups/restore", status_code=204)
+async def restore_upload(request: Request, admin: Admin):
+    state = request.app.state
+    directory = state.config.backup_dir
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix=".hochgeladen-", dir=directory) as file:
+        try:
+            async for chunk in request.stream():
+                if len(chunk) > free_space(directory):
+                    raise BackupError("Dafür ist im Container nicht genug Platz frei.", 507)
+                file.write(chunk)
+        except ClientDisconnect:
+            raise BackupError("Der Upload wurde abgebrochen.") from None
+        file.flush()
+        await run_in_threadpool(replace_database, state, Path(file.name))
+
+
 # --- Dateiverwaltung (lokaler Ordner) ----------------------------------------
 
 
@@ -836,7 +897,9 @@ def create_app(config: Config | None = None) -> FastAPI:
         config.upload_dir.mkdir(parents=True, exist_ok=True)
         remove_leftovers(config.upload_dir)
         app.state.scanner.start()
+        app.state.backups.start()
         yield
+        app.state.backups.stop()
         app.state.scanner.stop()
 
     app = FastAPI(
@@ -844,6 +907,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     )
     app.state.config = config
     app.state.scanner = ScanWorker(config)
+    app.state.backups = BackupWorker(config)
     app.state.limiter = auth.LoginLimiter()
     app.state.rar_cache = RarCache(config.rar_dir, config.cache_mb * 1024 * 1024)
     app.state.cover_slots = threading.BoundedSemaphore(2)
@@ -873,6 +937,10 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.exception_handler(FileError)
     async def file_error(request: Request, exc: FileError):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(BackupError)
+    async def backup_error(request: Request, exc: BackupError):
         return JSONResponse({"detail": str(exc)}, exc.status)
 
     @app.exception_handler(ValueError)
