@@ -1,0 +1,336 @@
+"""Gleicht den Medienordner mit der Datenbank ab.
+
+Regeln:
+- Ein CBZ/ZIP oder ein Ordner mit Bildern ist ein Buch.
+- Der übergeordnete Ordner ist die Serie; Bücher direkt im Medienordner
+  bilden je eine eigene Serie.
+- Verschwundene Bücher werden nur ausgeblendet. Fortschritt und Lesezeichen
+  bleiben erhalten und sind wieder da, sobald die Datei zurückkommt oder
+  unter neuem Namen auftaucht.
+"""
+
+import json
+import logging
+import os
+import sqlite3
+import threading
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from . import db as database
+from .archive import (
+    ARCHIVE_TYPES,
+    Book,
+    BookError,
+    book_title,
+    clean_name,
+    dumps,
+    is_image,
+    natural_key,
+)
+from .config import Config
+
+log = logging.getLogger("yomibako.scanner")
+
+
+@dataclass(frozen=True)
+class Found:
+    path: str
+    kind: str
+    size: int
+    mtime: int
+
+    @property
+    def fingerprint(self):
+        return self.kind, self.size, self.mtime
+
+
+def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
+    """Liefert gefundene Bücher und Ordner, die nicht gelesen werden konnten."""
+    found: dict[str, Found] = {}
+    failed: list[str] = []
+
+    def visit(directory: Path, rel: str) -> bool:
+        images, has_books, subdirs = 0, False, []
+        try:
+            entries = list(os.scandir(directory))
+        except OSError as exc:
+            log.warning("Ordner nicht lesbar: %s (%s)", directory, exc)
+            failed.append(rel)
+            return False
+        for entry in entries:
+            # „@eaDir“ und ähnliche Verwaltungsordner von NAS-Systemen überspringen
+            if entry.name.startswith((".", "@", "#recycle")) or entry.name == "__MACOSX":
+                continue
+            child = f"{rel}/{entry.name}" if rel else entry.name
+            try:
+                child.encode()  # nicht als UTF-8 darstellbare Namen
+                if entry.is_dir(follow_symlinks=False):
+                    subdirs.append((Path(entry.path), child))
+                elif not entry.is_file(follow_symlinks=False):
+                    continue
+                elif PurePosixPath(entry.name).suffix.lower() in ARCHIVE_TYPES:
+                    stat = entry.stat()
+                    found[child] = Found(child, "zip", stat.st_size, stat.st_mtime_ns)
+                    has_books = True
+                elif is_image(entry.name):
+                    images += 1
+            except UnicodeEncodeError:
+                log.warning("Dateiname ist kein gültiges UTF-8: %r", entry.path)
+            except OSError as exc:
+                log.warning("Datei nicht lesbar: %s (%s)", entry.path, exc)
+                failed.append(child)
+        for path, child in subdirs:
+            has_books = visit(path, child) or has_books
+        # Einzelne Bilder neben Büchern (cover.jpg) sind kein eigenes Buch.
+        if images and not has_books and rel:
+            try:
+                found[rel] = Found(rel, "dir", images, directory.stat().st_mtime_ns)
+                return True
+            except OSError:
+                failed.append(rel)
+        return has_books
+
+    visit(root, "")
+    return found, failed
+
+
+def series_path(book_path: str) -> str:
+    parent = str(PurePosixPath(book_path).parent)
+    return book_path if parent == "." else parent
+
+
+def scan(db: sqlite3.Connection, root: Path) -> dict:
+    started = time.time()
+    if not root.is_dir():
+        raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
+    found, failed = walk(root)
+    known = {r["path"]: r for r in db.execute("SELECT * FROM books")}
+    visible = {path for path, row in known.items() if not row["missing"]}
+
+    # Ein leerer Mountpoint bedeutet fast immer: NAS nicht verbunden.
+    if not found and visible:
+        raise RuntimeError(
+            "Der Medienordner ist leer oder nicht lesbar. Die Bibliothek bleibt unverändert."
+        )
+
+    def unreadable(path: str) -> bool:
+        return any(not f or path == f or path.startswith(f + "/") for f in failed)
+
+    gone = {p: r for p, r in known.items() if p not in found and not unreadable(p)}
+    new = [f for p, f in found.items() if p not in known]
+    renamed = match_renames(new, gone)
+    moved_away = {row["path"] for row in renamed.values()}
+    present_series = {known[p]["series_id"] for p in found if p in known}
+
+    touched: set[int] = set()
+    stats = {"added": 0, "changed": 0, "removed": 0, "errors": 0}
+
+    for path in sorted(gone, key=natural_key):
+        row = gone[path]
+        if path not in moved_away and not row["missing"]:
+            with db:
+                db.execute("UPDATE books SET missing = 1 WHERE id = ?", (row["id"],))
+            touched.add(row["series_id"])
+            stats["removed"] += 1
+
+    for path in sorted(found, key=natural_key):
+        item, row = found[path], known.get(path)
+        if row and (row["kind"], row["size"], row["mtime"]) == item.fingerprint:
+            if row["missing"]:
+                with db:
+                    db.execute("UPDATE books SET missing = 0 WHERE id = ?", (row["id"],))
+                touched.add(row["series_id"])
+                stats["added"] += 1
+            continue
+        old = row or renamed.get(path)
+        content = inspect(root / path, item.kind)
+        with db:
+            # Wurde der ganze Serienordner umbenannt, behält die Serie ihre
+            # Identität und damit die Reader-Einstellungen.
+            reuse = old["series_id"] if old and old["series_id"] not in present_series else None
+            series_id = ensure_series(db, series_path(path), reuse)
+            values = {
+                "series_id": series_id,
+                "path": path,
+                "kind": item.kind,
+                "size": item.size,
+                "mtime": item.mtime,
+                "title": book_title(
+                    PurePosixPath(path).stem if item.kind == "zip" else PurePosixPath(path).name,
+                    content["info"],
+                ),
+                "info": dumps(content["info"]),
+                "pages": dumps(content["pages"]),
+                "page_count": len(content["pages"]),
+                "dimensions": None,
+                "error": content["error"],
+                "missing": 0,
+            }
+            if old:
+                assignments = ", ".join(f"{k} = :{k}" for k in values)
+                db.execute(
+                    f"UPDATE books SET {assignments} WHERE id = :id", {**values, "id": old["id"]}
+                )
+                touched.add(old["series_id"])
+                stats["changed"] += 1
+            else:
+                values["added_at"] = time.time()
+                db.execute(
+                    f"INSERT INTO books ({', '.join(values)})"
+                    f" VALUES ({', '.join(':' + k for k in values)})",
+                    values,
+                )
+                stats["added"] += 1
+        # Nach jedem Buch aktualisieren, damit neue Serien schon während
+        # eines langen ersten Scans richtig erscheinen.
+        refresh_series(db, series_id)
+        touched.discard(series_id)
+
+    for series_id in touched:
+        refresh_series(db, series_id)
+
+    stats["errors"] = db.execute(
+        "SELECT count(*) FROM books WHERE error IS NOT NULL AND NOT missing"
+    ).fetchone()[0]
+    stats |= {"total": len(found), "unreadable": failed, "seconds": round(time.time() - started, 1)}
+    return stats
+
+
+def match_renames(new: list[Found], gone: dict[str, sqlite3.Row]) -> dict[str, sqlite3.Row]:
+    """Ordnet neue Pfade verschwundenen Büchern zu, wenn das eindeutig ist."""
+    by_print = defaultdict(list)
+    for row in gone.values():
+        by_print[row["kind"], row["size"], row["mtime"]].append(row)
+    counts = Counter(f.fingerprint for f in new)
+    return {
+        f.path: by_print[f.fingerprint][0]
+        for f in new
+        if counts[f.fingerprint] == 1 and len(by_print.get(f.fingerprint, [])) == 1
+    }
+
+
+def inspect(path: Path, kind: str) -> dict:
+    try:
+        with Book(path, kind) as book:
+            pages = book.pages()
+            if not pages:
+                raise BookError("Keine Bilder gefunden.")
+            return {"pages": pages, "info": book.info(), "error": None}
+    except BookError as exc:
+        return {"pages": [], "info": {}, "error": str(exc)}
+
+
+def ensure_series(db: sqlite3.Connection, path: str, reuse: int | None) -> int:
+    row = db.execute("SELECT id FROM series WHERE path = ?", (path,)).fetchone()
+    if row:
+        return row["id"]
+    if reuse is not None:
+        db.execute("UPDATE series SET path = ? WHERE id = ?", (path, reuse))
+        return reuse
+    return db.execute(
+        "INSERT INTO series (path, title, sort_key, search, updated_at) VALUES (?, '', '', '', ?)",
+        (path, time.time()),
+    ).lastrowid
+
+
+def refresh_series(db: sqlite3.Connection, series_id: int) -> None:
+    """Berechnet Titel, Metadaten und Reihenfolge der Bücher neu."""
+    series = db.execute("SELECT path FROM series WHERE id = ?", (series_id,)).fetchone()
+    books = db.execute(
+        "SELECT id, path, kind, info, added_at FROM books WHERE series_id = ? AND NOT missing",
+        (series_id,),
+    ).fetchall()
+    if not books:
+        return
+    books.sort(key=lambda b: natural_key(b["path"]))
+    infos = [json.loads(b["info"]) for b in books]
+
+    names = {i["series"] for i in infos if "series" in i}
+    path = PurePosixPath(series["path"])
+    is_file = books[0]["path"] == series["path"] and books[0]["kind"] == "zip"
+    title = names.pop() if len(names) == 1 else clean_name(path.stem if is_file else path.name)
+
+    def first(key):
+        return next((i[key] for i in infos if key in i), None)
+
+    writer = first("writer") or ""
+    with db:
+        db.executemany(
+            "UPDATE books SET position = ? WHERE id = ?",
+            [(n, b["id"]) for n, b in enumerate(books)],
+        )
+        db.execute(
+            "UPDATE series SET title = ?, sort_key = ?, search = ?, writer = ?, summary = ?,"
+            " direction = ?, updated_at = ? WHERE id = ?",
+            (
+                title,
+                sort_key(title),
+                f"{title}\n{path.name}\n{writer}".casefold(),
+                writer,
+                first("summary") or "",
+                first("direction"),
+                max(b["added_at"] for b in books),
+                series_id,
+            ),
+        )
+
+
+def sort_key(title: str) -> str:
+    """Natürliche Sortierung als Text, damit SQLite danach ordnen kann."""
+    return "".join(
+        str(number).zfill(10) if kind == 0 else text for kind, number, text in natural_key(title)
+    )
+
+
+class ScanWorker:
+    """Ein Hintergrund-Thread, der regelmäßig oder auf Zuruf scannt.
+
+    Bewusst Abfrage statt inotify: Über NFS- und SMB-Freigaben kommen keine
+    Änderungsmeldungen an.
+    """
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.status = {"running": False, "finished_at": None, "result": None, "error": None}
+        self._wake, self._stop = threading.Event(), threading.Event()
+        self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
+
+    def start(self) -> None:
+        self._wake.set()  # erster Scan direkt beim Start
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+        self._thread.join(timeout=5)
+
+    def trigger(self) -> None:
+        self.status = {**self.status, "running": True}
+        self._wake.set()
+
+    def _run(self) -> None:
+        while True:
+            self._wake.wait(self.config.scan_interval * 60 or None)
+            self._wake.clear()
+            if self._stop.is_set():
+                return
+            self.status = {**self.status, "running": True}
+            result, error = None, None
+            try:
+                db = database.connect(self.config.db_path)
+                try:
+                    result = scan(db, self.config.media_dir)
+                finally:
+                    db.close()
+            except Exception as exc:
+                log.exception("Scan fehlgeschlagen")
+                error = str(exc)
+            self.status = {
+                "running": self._wake.is_set(),
+                "finished_at": time.time(),
+                "result": result or self.status["result"],
+                "error": error,
+            }

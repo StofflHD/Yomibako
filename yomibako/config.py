@@ -1,0 +1,30 @@
+"""Konfiguration über Umgebungsvariablen (siehe deploy/yomibako.env.example)."""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(f"YOMIBAKO_{name}", "").strip() or default
+
+
+@dataclass
+class Config:
+    media_dir: Path = field(default_factory=lambda: Path(_env("MEDIA_DIR", "./media")))
+    data_dir: Path = field(default_factory=lambda: Path(_env("DATA_DIR", "./data")))
+    host: str = field(default_factory=lambda: _env("HOST", "0.0.0.0"))
+    port: int = field(default_factory=lambda: int(_env("PORT", "8080")))
+    # Minuten zwischen zwei Scans; 0 schaltet den automatischen Scan ab.
+    scan_interval: float = field(default_factory=lambda: float(_env("SCAN_INTERVAL", "5")))
+    session_days: int = field(default_factory=lambda: int(_env("SESSION_DAYS", "30")))
+    # Adressen, deren X-Forwarded-*-Kopfzeilen vertraut wird (Reverse Proxy).
+    trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", "127.0.0.1"))
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "yomibako.db"
+
+    @property
+    def cover_dir(self) -> Path:
+        return self.data_dir / "covers"

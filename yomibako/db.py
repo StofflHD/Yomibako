@@ -1,0 +1,107 @@
+"""SQLite-Zugriff und Schema-Migrationen."""
+
+import sqlite3
+from pathlib import Path
+
+# Jede Migration wird genau einmal ausgeführt. Neue Einträge nur anhängen,
+# bestehende nie ändern.
+MIGRATIONS = [
+    """
+    CREATE TABLE users (
+        id INTEGER PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'reader')),
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE sessions (
+        id INTEGER PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        user_agent TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        last_seen REAL NOT NULL
+    );
+    CREATE INDEX sessions_user ON sessions(user_id);
+
+    CREATE TABLE series (
+        id INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        search TEXT NOT NULL,
+        writer TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        direction TEXT,
+        updated_at REAL NOT NULL
+    );
+    CREATE TABLE books (
+        id INTEGER PRIMARY KEY,
+        series_id INTEGER NOT NULL REFERENCES series(id),
+        path TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('zip', 'dir')),
+        size INTEGER NOT NULL,
+        mtime INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        info TEXT NOT NULL DEFAULT '{}',
+        pages TEXT NOT NULL DEFAULT '[]',
+        page_count INTEGER NOT NULL DEFAULT 0,
+        dimensions TEXT,
+        error TEXT,
+        missing INTEGER NOT NULL DEFAULT 0,
+        added_at REAL NOT NULL
+    );
+    CREATE INDEX books_series ON books(series_id, position);
+
+    CREATE TABLE progress (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        page INTEGER NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (user_id, book_id)
+    ) WITHOUT ROWID;
+    CREATE TABLE bookmarks (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        page INTEGER NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        UNIQUE (user_id, book_id, page)
+    );
+    CREATE TABLE series_settings (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+        mode TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        fit TEXT NOT NULL,
+        PRIMARY KEY (user_id, series_id)
+    ) WITHOUT ROWID;
+    """,
+]
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    # FastAPI kann eine Anfrage auf mehrere Threads verteilen, nutzt die
+    # Verbindung dabei aber nie gleichzeitig.
+    db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA synchronous = NORMAL")
+    return db
+
+
+def migrate(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = connect(path)
+    try:
+        db.execute("PRAGMA journal_mode = WAL")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise RuntimeError("Die Datenbank stammt von einer neueren Yomibako-Version.")
+        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+            db.executescript(f"BEGIN;{script};PRAGMA user_version = {number};COMMIT;")
+    finally:
+        db.close()

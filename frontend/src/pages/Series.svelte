@@ -1,0 +1,93 @@
+<script>
+  import { api, coverUrl } from '../lib/api.js';
+  import { app } from '../lib/state.svelte.js';
+
+  const id = app.route.id;
+  let series = $state(null);
+  let error = $state('');
+
+  const load = () => api.get(`/series/${id}`).then((r) => (series = r), (e) => (error = e.message));
+  load();
+
+  const readable = $derived(series?.books.filter((b) => !b.error) ?? []);
+  const cover = $derived(readable[0]);
+  const started = $derived(readable.some((b) => b.read_at));
+  const allRead = $derived(series?.books.every((b) => b.completed));
+  // Zuletzt angefangenes Buch, sonst das erste ungelesene, sonst von vorn.
+  const current = $derived(
+    readable.filter((b) => b.read_at && !b.completed).sort((a, b) => b.read_at - a.read_at)[0] ??
+      readable.find((b) => !b.completed) ??
+      readable[0],
+  );
+
+  async function markAll() {
+    if (started && !allRead && !confirm('Alle Bücher dieser Serie als gelesen markieren?')) return;
+    if (allRead && !confirm('Lesefortschritt der ganzen Serie zurücksetzen?')) return;
+    await api.put(`/series/${id}/read`, { completed: !allRead });
+    await load();
+  }
+  async function mark(book) {
+    await api.put(`/books/${book.id}/read`, { completed: !book.completed });
+    await load();
+  }
+</script>
+
+{#if error}
+  <div class="stack"><p>{error}</p><p><a href="#/library">Zur Bibliothek</a></p></div>
+{:else if series}
+  <div class="layout">
+    {#if cover}<img class="cover" src={coverUrl(cover.id, cover.version)} alt="" />{/if}
+    <div class="stack">
+      <div>
+        <h1>{series.title}</h1>
+        {#if series.writer}<p class="muted">{series.writer}</p>{/if}
+      </div>
+      {#if series.summary}<p class="summary">{series.summary}</p>{/if}
+      <div class="row">
+        {#if current}
+          <a class="button primary" href="#/read/{current.id}">
+            {allRead ? 'Noch einmal lesen' : started ? 'Weiterlesen' : 'Lesen'}
+          </a>
+        {/if}
+        <button onclick={markAll}>{allRead ? 'Fortschritt zurücksetzen' : 'Alles als gelesen markieren'}</button>
+      </div>
+      <ul class="list">
+        {#each series.books as book (book.id)}
+          <li>
+            {#if book.error}
+              <div class="book"><strong>{book.title}</strong><span class="error">Nicht lesbar. {book.error}</span></div>
+            {:else}
+              <a class={['book', { completed: book.completed }]} href="#/read/{book.id}">
+                <strong>{book.title}</strong>
+                <span class="muted">
+                  {#if book.completed}Gelesen, {book.page_count} Seiten
+                  {:else if book.read_at}Seite {book.page + 1} von {book.page_count}
+                  {:else}{book.page_count} Seiten{/if}
+                </span>
+              </a>
+              <button class="quiet muted" onclick={() => mark(book)} aria-label="{book.title} als {book.completed ? 'ungelesen' : 'gelesen'} markieren">
+                Als {book.completed ? 'ungelesen' : 'gelesen'} markieren
+              </button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 36px; align-items: start; }
+  .cover { width: 100%; border-radius: 4px; }
+  .summary { max-width: 68ch; white-space: pre-line; }
+  li { display: flex; align-items: center; gap: 12px; }
+  .book { flex: 1; min-width: 0; display: grid; text-decoration: none; }
+  a.book:hover strong { color: var(--accent); }
+  .completed strong { font-weight: 500; color: var(--muted); }
+  li button { text-align: right; }
+  @media (max-width: 700px) {
+    .layout { grid-template-columns: 1fr; gap: 20px; }
+    .cover { width: 150px; }
+    li button { max-width: 130px; padding: 0; line-height: 1.25; }
+  }
+</style>

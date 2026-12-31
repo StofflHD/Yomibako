@@ -1,0 +1,646 @@
+"""HTTP-Schnittstelle und Auslieferung der Weboberfläche."""
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path, PurePosixPath
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import __version__, auth
+from . import db as database
+from .archive import IMAGE_TYPES, Book, BookError, dumps, make_cover
+from .config import Config
+from .scanner import ScanWorker
+
+COOKIE = "yomibako_session"
+STATIC_DIR = Path(__file__).parent / "static"
+IMMUTABLE = "private, max-age=31536000, immutable"
+CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+    " object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+
+api = APIRouter(prefix="/api")
+
+
+# --- Abhängigkeiten ---------------------------------------------------------
+
+
+def get_db(request: Request):
+    db = database.connect(request.app.state.config.db_path)
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+Db = Annotated[sqlite3.Connection, Depends(get_db)]
+
+
+def get_user(request: Request, db: Db) -> sqlite3.Row:
+    token = request.cookies.get(COOKIE)
+    user = token and auth.find_session(db, token, max_age(request))
+    if not user:
+        raise HTTPException(401, "Bitte anmelden.")
+    return user
+
+
+User = Annotated[sqlite3.Row, Depends(get_user)]
+
+
+def get_admin(user: User) -> sqlite3.Row:
+    if user["role"] != "admin":
+        raise HTTPException(403, "Nur für Administratoren.")
+    return user
+
+
+Admin = Annotated[sqlite3.Row, Depends(get_admin)]
+
+
+def max_age(request: Request) -> int:
+    return request.app.state.config.session_days * 86400
+
+
+def set_cookie(request: Request, response: Response, token: str) -> None:
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=max_age(request),
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+
+
+# --- Anmeldung und Konto ----------------------------------------------------
+
+
+class Login(BaseModel):
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=auth.MAX_PASSWORD)
+
+
+@api.post("/login")
+def login(body: Login, request: Request, response: Response, db: Db):
+    limiter = request.app.state.limiter
+    key = f"{request.client.host if request.client else ''}|{body.username.strip().casefold()}"
+    if limiter.blocked(key):
+        raise HTTPException(429, "Zu viele Fehlversuche. Bitte in ein paar Minuten erneut.")
+    row = db.execute("SELECT * FROM users WHERE username = ?", (body.username.strip(),)).fetchone()
+    valid = auth.verify_password(body.password, row["password_hash"] if row else auth.DUMMY_HASH)
+    if not row or not valid:
+        limiter.fail(key)
+        raise HTTPException(401, "Benutzername oder Passwort ist falsch.")
+    limiter.reset(key)
+    agent = request.headers.get("user-agent", "")
+    set_cookie(request, response, auth.create_session(db, row["id"], agent, max_age(request)))
+    return {"id": row["id"], "username": row["username"], "role": row["role"]}
+
+
+@api.post("/logout", status_code=204)
+def logout(user: User, response: Response, db: Db):
+    with db:
+        db.execute("DELETE FROM sessions WHERE id = ?", (user["session_id"],))
+    response.delete_cookie(COOKIE)
+
+
+@api.get("/me")
+def me(user: User, request: Request, response: Response):
+    # Cookie beim Öffnen der App verlängern, passend zur Sitzung in der Datenbank.
+    set_cookie(request, response, request.cookies[COOKIE])
+    return {"id": user["id"], "username": user["username"], "role": user["role"]}
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(max_length=auth.MAX_PASSWORD)
+    new: str
+
+
+@api.put("/me/password", status_code=204)
+def change_password(body: PasswordChange, request: Request, user: User, db: Db):
+    limiter, key = request.app.state.limiter, f"password|{user['id']}"
+    if limiter.blocked(key):
+        raise HTTPException(429, "Zu viele Fehlversuche. Bitte in ein paar Minuten erneut.")
+    stored = db.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+    if not auth.verify_password(body.current, stored[0]):
+        limiter.fail(key)
+        raise HTTPException(400, "Das aktuelle Passwort ist falsch.")
+    auth.set_password(db, user["id"], body.new, keep_session=user["session_id"])
+
+
+@api.get("/me/sessions")
+def list_sessions(request: Request, user: User, db: Db):
+    rows = db.execute(
+        "SELECT id, user_agent, created_at, last_seen FROM sessions"
+        " WHERE user_id = ? AND last_seen >= ? ORDER BY last_seen DESC",
+        (user["id"], time.time() - max_age(request)),
+    )
+    return [{**dict(r), "current": r["id"] == user["session_id"]} for r in rows]
+
+
+@api.delete("/me/sessions/{session_id}", status_code=204)
+def end_session(session_id: int, user: User, db: Db):
+    with db:
+        db.execute("DELETE FROM sessions WHERE id = ? AND user_id = ?", (session_id, user["id"]))
+
+
+# --- Bibliothek -------------------------------------------------------------
+
+BOOK_COLUMNS = """
+    b.id, b.series_id, b.title, b.position, b.page_count, b.error, b.added_at, b.size, b.mtime,
+    s.title AS series_title, p.page, coalesce(p.completed, 0) AS completed,
+    p.updated_at AS read_at
+"""
+BOOK_TABLES = """
+    books b JOIN series s ON s.id = b.series_id
+    LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = :user
+"""
+
+
+def version(row: sqlite3.Row) -> str:
+    """Ändert sich mit der Datei; macht Bild-URLs dauerhaft zwischenspeicherbar."""
+    return f"{row['mtime']:x}-{row['size']:x}"
+
+
+def book_json(row: sqlite3.Row) -> dict:
+    data = dict(row)
+    data["version"] = version(row)
+    data["completed"] = bool(row["completed"])
+    del data["size"], data["mtime"]
+    return data
+
+
+def query_books(db: sqlite3.Connection, user_id: int, rest: str, **params) -> list[dict]:
+    rows = db.execute(
+        f"SELECT {BOOK_COLUMNS} FROM {BOOK_TABLES} WHERE NOT b.missing AND {rest}",
+        {"user": user_id, **params},
+    )
+    return [book_json(r) for r in rows]
+
+
+def get_book(db: sqlite3.Connection, book_id: int) -> sqlite3.Row:
+    row = db.execute("SELECT * FROM books WHERE id = ? AND NOT missing", (book_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Dieses Buch gibt es nicht (mehr).")
+    return row
+
+
+SERIES_QUERY = """
+    SELECT s.id, s.title, s.writer, s.updated_at, count(*) AS book_count,
+           sum(coalesce(p.completed, 0)) AS read_count, max(p.updated_at) AS read_at,
+           c.id AS cover_id, c.mtime, c.size
+    FROM series s
+    JOIN books b ON b.series_id = s.id AND NOT b.missing
+    LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = :user
+    JOIN books c ON c.id = (
+        SELECT id FROM books WHERE series_id = s.id AND NOT missing
+        ORDER BY error IS NOT NULL, position LIMIT 1)
+    WHERE s.search LIKE :search ESCAPE '\\'
+    GROUP BY s.id
+"""
+
+
+@api.get("/series")
+def list_series(
+    user: User,
+    db: Db,
+    q: str = "",
+    status: Literal["all", "unread", "reading", "read"] = "all",
+    sort: Literal["title", "new", "recent"] = "title",
+):
+    escaped = q.strip().casefold()
+    for char in "\\%_":
+        escaped = escaped.replace(char, "\\" + char)
+    having = {
+        "all": "1",
+        "unread": "read_at IS NULL",
+        "reading": "read_at IS NOT NULL AND read_count < book_count",
+        "read": "read_count = book_count",
+    }[status]
+    order = {
+        "title": "s.sort_key",
+        "new": "s.updated_at DESC",
+        "recent": "read_at IS NULL, read_at DESC, s.sort_key",
+    }[sort]
+    rows = db.execute(
+        f"{SERIES_QUERY} HAVING {having} ORDER BY {order}",
+        {"user": user["id"], "search": f"%{escaped}%"},
+    )
+    result = []
+    for row in rows:
+        item = {**dict(row), "version": version(row)}
+        del item["mtime"], item["size"]
+        result.append(item)
+    return result
+
+
+@api.get("/home")
+def home(user: User, db: Db):
+    reading = query_books(
+        db, user["id"], "p.completed = 0 AND b.error IS NULL ORDER BY p.updated_at DESC LIMIT 20"
+    )
+    # Nächstes ungelesenes Buch jeder Serie, in der zuletzt ein Buch beendet
+    # wurde und gerade keins angefangen ist.
+    up_next = query_books(
+        db,
+        user["id"],
+        """b.id IN (
+            SELECT (SELECT n.id FROM books n
+                    LEFT JOIN progress np ON np.book_id = n.id AND np.user_id = :user
+                    WHERE n.series_id = done.series_id AND NOT n.missing AND n.error IS NULL
+                      AND n.position > done.position AND np.book_id IS NULL
+                    ORDER BY n.position LIMIT 1)
+            FROM (SELECT d.series_id, max(d.position) AS position FROM books d
+                  JOIN progress dp ON dp.book_id = d.id AND dp.user_id = :user
+                  WHERE dp.completed AND NOT d.missing GROUP BY d.series_id) done
+            WHERE NOT EXISTS (
+                SELECT 1 FROM books o JOIN progress op ON op.book_id = o.id AND op.user_id = :user
+                WHERE o.series_id = done.series_id AND NOT o.missing AND NOT op.completed)
+        ) ORDER BY (SELECT max(lp.updated_at) FROM progress lp JOIN books l ON l.id = lp.book_id
+                    WHERE lp.user_id = :user AND l.series_id = b.series_id) DESC LIMIT 20""",
+    )
+    return {
+        "reading": reading,
+        "up_next": up_next,
+        "new_series": list_series(user, db, sort="new")[:20],
+    }
+
+
+@api.get("/series/{series_id}")
+def series_detail(series_id: int, user: User, db: Db):
+    row = db.execute(
+        "SELECT id, title, writer, summary FROM series WHERE id = ?", (series_id,)
+    ).fetchone()
+    books = query_books(
+        db, user["id"], "b.series_id = :series ORDER BY b.position", series=series_id
+    )
+    if not row or not books:
+        raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
+    return {**dict(row), "books": books}
+
+
+class ReadState(BaseModel):
+    completed: bool
+
+
+def mark(db: sqlite3.Connection, user_id: int, books: list[sqlite3.Row], completed: bool) -> None:
+    with db:
+        for book in books:
+            if completed:
+                last = max(book["page_count"] - 1, 0)
+                save_progress(db, user_id, book["id"], last, True)
+            else:
+                db.execute(
+                    "DELETE FROM progress WHERE user_id = ? AND book_id = ?", (user_id, book["id"])
+                )
+
+
+def save_progress(db, user_id: int, book_id: int, page: int, completed: bool) -> None:
+    # Einmal beendete Bücher bleiben beim erneuten Durchblättern „gelesen“.
+    db.execute(
+        "INSERT INTO progress (user_id, book_id, page, completed, updated_at)"
+        " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET page = excluded.page,"
+        " completed = max(completed, excluded.completed), updated_at = excluded.updated_at",
+        (user_id, book_id, page, completed, time.time()),
+    )
+
+
+@api.put("/series/{series_id}/read", status_code=204)
+def mark_series(series_id: int, body: ReadState, user: User, db: Db):
+    books = db.execute(
+        "SELECT id, page_count FROM books WHERE series_id = ? AND NOT missing", (series_id,)
+    ).fetchall()
+    mark(db, user["id"], books, body.completed)
+
+
+class ReaderSettings(BaseModel):
+    mode: Literal["single", "double", "webtoon"]
+    direction: Literal["rtl", "ltr"]
+    fit: Literal["page", "width"]
+
+
+@api.put("/series/{series_id}/settings", status_code=204)
+def save_settings(series_id: int, body: ReaderSettings, user: User, db: Db):
+    if not db.execute("SELECT 1 FROM series WHERE id = ?", (series_id,)).fetchone():
+        raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO series_settings (user_id, series_id, mode, direction, fit)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (user["id"], series_id, body.mode, body.direction, body.fit),
+        )
+
+
+# --- Bücher -----------------------------------------------------------------
+
+
+def media_path(request: Request, book: sqlite3.Row) -> Path:
+    return request.app.state.config.media_dir / book["path"]
+
+
+@api.get("/books/{book_id}")
+def book_detail(book_id: int, request: Request, user: User, db: Db):
+    book = get_book(db, book_id)
+    if book["error"]:
+        raise HTTPException(422, f"Dieses Buch kann nicht geöffnet werden. {book['error']}")
+    dimensions = book["dimensions"]
+    if dimensions is None:
+        # Erst beim ersten Öffnen ermitteln, damit der Scan schnell bleibt.
+        with open_book(request, book) as archive:
+            dimensions = dumps(archive.dimensions(json.loads(book["pages"])))
+        with db:
+            db.execute(
+                "UPDATE books SET dimensions = ? WHERE id = ? AND mtime = ?",
+                (dimensions, book_id, book["mtime"]),
+            )
+    series = db.execute("SELECT * FROM series WHERE id = ?", (book["series_id"],)).fetchone()
+    settings = db.execute(
+        "SELECT mode, direction, fit FROM series_settings WHERE user_id = ? AND series_id = ?",
+        (user["id"], book["series_id"]),
+    ).fetchone()
+
+    def neighbour(compare: str, order: str):
+        row = db.execute(
+            "SELECT id, title FROM books WHERE series_id = ? AND NOT missing AND error IS NULL"
+            f" AND position {compare} ? ORDER BY position {order} LIMIT 1",
+            (book["series_id"], book["position"]),
+        ).fetchone()
+        return dict(row) if row else None
+
+    return {
+        **query_books(db, user["id"], "b.id = :id", id=book_id)[0],
+        "dimensions": json.loads(dimensions),
+        "settings": dict(settings) if settings else None,
+        "default_direction": series["direction"] or "rtl",
+        "previous": neighbour("<", "DESC"),
+        "next": neighbour(">", "ASC"),
+        "bookmarks": [
+            dict(r)
+            for r in db.execute(
+                "SELECT id, page, note FROM bookmarks WHERE user_id = ? AND book_id = ?"
+                " ORDER BY page",
+                (user["id"], book_id),
+            )
+        ],
+    }
+
+
+def open_book(request: Request, book: sqlite3.Row) -> Book:
+    path = media_path(request, book)
+    if not path.exists():
+        raise HTTPException(503, "Die Datei ist gerade nicht erreichbar.")
+    return Book(path, book["kind"])
+
+
+@api.get("/books/{book_id}/pages/{page}")
+def page_image(book_id: int, page: int, request: Request, user: User, db: Db):
+    book = get_book(db, book_id)
+    names = json.loads(book["pages"])
+    if not 0 <= page < len(names):
+        raise HTTPException(404, "Diese Seite gibt es nicht.")
+    with open_book(request, book) as archive:
+        data = archive.read(names[page])
+    media_type = IMAGE_TYPES[PurePosixPath(names[page]).suffix.lower()]
+    return Response(data, media_type=media_type, headers={"Cache-Control": IMMUTABLE})
+
+
+@api.get("/books/{book_id}/cover")
+def cover(book_id: int, request: Request, user: User, db: Db):
+    book, state = get_book(db, book_id), request.app.state
+    names = json.loads(book["pages"])
+    if not names:
+        raise HTTPException(404, "Kein Cover vorhanden.")
+    target = state.config.cover_dir / f"{book_id}-{version(book)}.webp"
+    if not target.exists():
+        with state.cover_slots:  # auf kleinen Containern nicht alles zugleich rechnen
+            if not target.exists():
+                with open_book(request, book) as archive:
+                    data = make_cover(archive.read(names[0]))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                for old in target.parent.glob(f"{book_id}-*.webp"):
+                    old.unlink(missing_ok=True)
+                partial = target.with_suffix(f".{threading.get_ident()}.tmp")
+                partial.write_bytes(data)
+                os.replace(partial, target)
+    return FileResponse(target, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
+
+
+class Progress(BaseModel):
+    page: int = Field(ge=0)
+
+
+@api.put("/books/{book_id}/progress", status_code=204)
+def update_progress(book_id: int, body: Progress, user: User, db: Db):
+    last = max(get_book(db, book_id)["page_count"] - 1, 0)
+    page = min(body.page, last)
+    with db:
+        save_progress(db, user["id"], book_id, page, page == last)
+
+
+@api.put("/books/{book_id}/read", status_code=204)
+def mark_book(book_id: int, body: ReadState, user: User, db: Db):
+    mark(db, user["id"], [get_book(db, book_id)], body.completed)
+
+
+# --- Lesezeichen ------------------------------------------------------------
+
+
+class NewBookmark(BaseModel):
+    book_id: int
+    page: int = Field(ge=0)
+    note: str = Field("", max_length=500)
+
+
+class BookmarkNote(BaseModel):
+    note: str = Field(max_length=500)
+
+
+@api.get("/bookmarks")
+def list_bookmarks(user: User, db: Db):
+    rows = db.execute(
+        "SELECT m.id, m.book_id, m.page, m.note, m.created_at, b.title, b.series_id,"
+        " b.mtime, b.size, s.title AS series_title"
+        " FROM bookmarks m JOIN books b ON b.id = m.book_id JOIN series s ON s.id = b.series_id"
+        " WHERE m.user_id = ? AND NOT b.missing ORDER BY s.sort_key, b.position, m.page",
+        (user["id"],),
+    )
+    result = []
+    for row in rows:
+        item = {**dict(row), "version": version(row)}
+        del item["mtime"], item["size"]
+        result.append(item)
+    return result
+
+
+@api.post("/bookmarks", status_code=201)
+def add_bookmark(body: NewBookmark, user: User, db: Db):
+    if body.page >= get_book(db, body.book_id)["page_count"]:
+        raise HTTPException(404, "Diese Seite gibt es nicht.")
+    with db:
+        row = db.execute(
+            "INSERT INTO bookmarks (user_id, book_id, page, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET note = excluded.note"
+            " RETURNING id, page, note",
+            (user["id"], body.book_id, body.page, body.note.strip(), time.time()),
+        ).fetchone()
+    return dict(row)
+
+
+@api.patch("/bookmarks/{bookmark_id}", status_code=204)
+def edit_bookmark(bookmark_id: int, body: BookmarkNote, user: User, db: Db):
+    with db:
+        changed = db.execute(
+            "UPDATE bookmarks SET note = ? WHERE id = ? AND user_id = ?",
+            (body.note.strip(), bookmark_id, user["id"]),
+        ).rowcount
+    if not changed:
+        raise HTTPException(404, "Dieses Lesezeichen gibt es nicht.")
+
+
+@api.delete("/bookmarks/{bookmark_id}", status_code=204)
+def delete_bookmark(bookmark_id: int, user: User, db: Db):
+    with db:
+        db.execute("DELETE FROM bookmarks WHERE id = ? AND user_id = ?", (bookmark_id, user["id"]))
+
+
+# --- Verwaltung -------------------------------------------------------------
+
+
+class NewUser(BaseModel):
+    username: str
+    password: str
+    role: Literal["admin", "reader"] = "reader"
+
+
+class UserChange(BaseModel):
+    password: str | None = None
+    role: Literal["admin", "reader"] | None = None
+
+
+@api.get("/admin/users")
+def list_users(admin: Admin, db: Db):
+    rows = db.execute(
+        "SELECT u.id, u.username, u.role, max(s.last_seen) AS last_seen FROM users u"
+        " LEFT JOIN sessions s ON s.user_id = u.id GROUP BY u.id ORDER BY u.username"
+    )
+    return [dict(r) for r in rows]
+
+
+@api.post("/admin/users", status_code=201)
+def add_user(body: NewUser, admin: Admin, db: Db):
+    return {"id": auth.create_user(db, body.username, body.password, body.role)}
+
+
+# Das eigene Konto ist hier gesperrt. So bleibt immer mindestens ein Admin übrig.
+def other_user(db: sqlite3.Connection, user_id: int, admin: sqlite3.Row) -> None:
+    if user_id == admin["id"]:
+        raise HTTPException(400, "Das eigene Konto lässt sich hier nicht ändern.")
+    if not db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
+        raise HTTPException(404, "Diesen Benutzer gibt es nicht.")
+
+
+@api.patch("/admin/users/{user_id}", status_code=204)
+def change_user(user_id: int, body: UserChange, admin: Admin, db: Db):
+    other_user(db, user_id, admin)
+    if body.password is not None:
+        auth.set_password(db, user_id, body.password)
+    if body.role is not None:
+        with db:
+            db.execute("UPDATE users SET role = ? WHERE id = ?", (body.role, user_id))
+
+
+@api.delete("/admin/users/{user_id}", status_code=204)
+def delete_user(user_id: int, admin: Admin, db: Db):
+    other_user(db, user_id, admin)
+    with db:
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+@api.get("/admin/scan")
+def scan_status(request: Request, admin: Admin, db: Db):
+    broken = db.execute(
+        "SELECT path, error FROM books WHERE error IS NOT NULL AND NOT missing ORDER BY path"
+    )
+    return {
+        **request.app.state.scanner.status,
+        "media_dir": str(request.app.state.config.media_dir),
+        "version": __version__,
+        "broken": [dict(r) for r in broken],
+    }
+
+
+@api.post("/admin/scan", status_code=202)
+def start_scan(request: Request, admin: Admin):
+    request.app.state.scanner.trigger()
+
+
+@api.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+def unknown(path: str):
+    raise HTTPException(404, "Unbekannte Adresse.")
+
+
+# --- Anwendung --------------------------------------------------------------
+
+
+def create_app(config: Config | None = None) -> FastAPI:
+    config = config or Config()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        database.migrate(config.db_path)
+        app.state.scanner.start()
+        yield
+        app.state.scanner.stop()
+
+    app = FastAPI(
+        title="Yomibako", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    app.state.config = config
+    app.state.scanner = ScanWorker(config)
+    app.state.limiter = auth.LoginLimiter()
+    app.state.cover_slots = threading.BoundedSemaphore(2)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        # Fremde Seiten können diese Kopfzeile nicht ohne CORS-Freigabe setzen.
+        # Zusammen mit SameSite schützt das vor Cross-Site-Request-Forgery.
+        if request.method not in ("GET", "HEAD") and "x-yomibako" not in request.headers:
+            return JSONResponse({"detail": "Kopfzeile X-Yomibako fehlt."}, 403)
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        path = request.url.path
+        if path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.exception_handler(BookError)
+    async def book_error(request: Request, exc: BookError):
+        return JSONResponse({"detail": str(exc)}, 422)
+
+    @app.exception_handler(ValueError)
+    async def value_error(request: Request, exc: ValueError):
+        return JSONResponse({"detail": str(exc)}, 400)
+
+    app.include_router(api)
+    if STATIC_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    return app

@@ -1,0 +1,19 @@
+[Unit]
+Description=Yomibako Manga-Reader
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+User=yomibako
+Group=yomibako
+EnvironmentFile=/etc/yomibako.env
+ExecStart=/opt/yomibako/venv/bin/yomibako serve
+Restart=on-failure
+RestartSec=5
+UMask=0027
+# Nur Optionen, die auch in LXC-Containern ohne "nesting" funktionieren.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

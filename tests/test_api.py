@@ -1,0 +1,172 @@
+import io
+
+import pytest
+from conftest import HEADERS
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from yomibako.auth import LoginLimiter
+
+
+def series(client, title="Testserie"):
+    item = next(s for s in client.get("/api/series").json() if s["title"] == title)
+    return client.get(f"/api/series/{item['id']}").json()
+
+
+def test_everything_needs_login(app):
+    client = TestClient(app, headers=HEADERS)
+    open_paths = {"/api/login", "/api/health", "/api/{path:path}"}
+    checked = 0
+    from yomibako.app import api
+
+    for route in api.routes:
+        if route.path in open_paths:
+            continue
+        url = route.path
+        for name in ("series_id", "book_id", "bookmark_id", "session_id", "user_id", "page"):
+            url = url.replace(f"{{{name}}}", "1")
+        for method in route.methods:
+            assert client.request(method, url).status_code == 401, (method, url)
+            checked += 1
+    assert checked > 20
+
+
+def test_admin_routes_reject_readers(reader):
+    assert reader.get("/api/admin/users").status_code == 403
+    assert reader.post("/api/admin/scan").status_code == 403
+    new = {"username": "x", "password": "langgenug"}
+    assert reader.post("/api/admin/users", json=new).status_code == 403
+
+
+def test_csrf_header_required(app):
+    response = TestClient(app).post("/api/login", json={"username": "chef", "password": "x"})
+    assert response.status_code == 403
+
+
+def test_login_limit(app):
+    client = TestClient(app, headers=HEADERS)
+    codes = [
+        client.post("/api/login", json={"username": "chef", "password": "falsch"}).status_code
+        for _ in range(11)
+    ]
+    assert codes == [401] * 10 + [429]
+
+
+def test_limiter_expires():
+    limiter = LoginLimiter(limit=1, window=0)
+    limiter.fail("a")
+    assert not limiter.blocked("a")
+
+
+def test_logout_ends_session(reader):
+    token = reader.cookies["yomibako_session"]
+    assert reader.post("/api/logout").status_code == 204
+    reader.cookies.set("yomibako_session", token)
+    assert reader.get("/api/me").status_code == 401
+
+
+def test_password_change_logs_out_other_devices(reader, login):
+    other = login("leser", "geheim-456")
+    wrong = {"current": "falsch", "new": "neues-passwort"}
+    assert reader.put("/api/me/password", json=wrong).status_code == 400
+    short = {"current": "geheim-456", "new": "kurz"}
+    assert reader.put("/api/me/password", json=short).status_code == 400
+    good = {"current": "geheim-456", "new": "neues-passwort"}
+    assert reader.put("/api/me/password", json=good).status_code == 204
+    assert reader.get("/api/me").status_code == 200
+    assert other.get("/api/me").status_code == 401
+    login("leser", "neues-passwort")
+
+
+def test_pages_and_cover(reader):
+    book = series(reader)["books"][0]
+    detail = reader.get(f"/api/books/{book['id']}").json()
+    assert detail["dimensions"] == [[60, 90]] * 3
+    assert detail["previous"] is None and detail["next"]["title"] == "Band 2"
+    page = reader.get(f"/api/books/{book['id']}/pages/2")
+    assert page.headers["content-type"] == "image/jpeg"
+    assert "immutable" in page.headers["cache-control"]
+    assert reader.get(f"/api/books/{book['id']}/pages/3").status_code == 404
+    cover = reader.get(f"/api/books/{book['id']}/cover")
+    assert Image.open(io.BytesIO(cover.content)).format == "WEBP"
+
+
+def test_progress_is_per_user(admin, reader):
+    book = series(reader)["books"][0]
+    reader.put(f"/api/books/{book['id']}/progress", json={"page": 1})
+    assert series(reader)["books"][0]["page"] == 1
+    assert series(admin)["books"][0]["page"] is None
+    assert [b["id"] for b in reader.get("/api/home").json()["reading"]] == [book["id"]]
+    assert admin.get("/api/home").json()["reading"] == []
+
+
+def test_finished_book_leads_to_next(reader):
+    first, second, _ = series(reader)["books"]
+    reader.put(f"/api/books/{first['id']}/progress", json={"page": 2})
+    home = reader.get("/api/home").json()
+    assert home["reading"] == []
+    assert [b["id"] for b in home["up_next"]] == [second["id"]]
+    # Zurückblättern macht ein beendetes Buch nicht wieder ungelesen.
+    reader.put(f"/api/books/{first['id']}/progress", json={"page": 0})
+    assert series(reader)["books"][0]["completed"]
+    # Sobald das nächste Buch begonnen ist, steht es nur unter „Weiterlesen“.
+    reader.put(f"/api/books/{second['id']}/progress", json={"page": 0})
+    home = reader.get("/api/home").json()
+    assert [b["id"] for b in home["reading"]] == [second["id"]]
+    assert home["up_next"] == []
+
+
+def test_mark_series_and_filters(reader):
+    item = series(reader)
+    url = f"/api/series/{item['id']}/read"
+    count = lambda status: len(reader.get("/api/series", params={"status": status}).json())  # noqa: E731
+    assert [count(s) for s in ("all", "unread", "reading", "read")] == [2, 2, 0, 0]
+    reader.put(url, json={"completed": True})
+    assert [count(s) for s in ("all", "unread", "reading", "read")] == [2, 1, 0, 1]
+    reader.put(url, json={"completed": False})
+    assert [count(s) for s in ("all", "unread", "reading", "read")] == [2, 2, 0, 0]
+
+
+@pytest.mark.parametrize("query,hits", [("TEST", 1), ("%", 0), ("_", 0), ("", 2), ("\\", 0)])
+def test_search(reader, query, hits):
+    assert len(reader.get("/api/series", params={"q": query}).json()) == hits
+
+
+def test_settings_per_series_and_user(admin, reader):
+    item = series(reader)
+    settings = {"mode": "webtoon", "direction": "ltr", "fit": "width"}
+    reader.put(f"/api/series/{item['id']}/settings", json=settings)
+    url = f"/api/books/{item['books'][1]['id']}"
+    assert reader.get(url).json()["settings"] == settings
+    assert admin.get(url).json()["settings"] is None
+
+
+def test_bookmarks_are_private(admin, reader):
+    book = series(reader)["books"][0]
+    body = {"book_id": book["id"], "page": 1, "note": "Tolle Szene"}
+    mark = reader.post("/api/bookmarks", json=body).json()
+    assert reader.get("/api/bookmarks").json()[0]["note"] == "Tolle Szene"
+    assert admin.get("/api/bookmarks").json() == []
+    url = f"/api/bookmarks/{mark['id']}"
+    assert admin.patch(url, json={"note": "x"}).status_code == 404
+    admin.delete(url)
+    assert len(reader.get("/api/bookmarks").json()) == 1
+    reader.patch(url, json={"note": "neu"})
+    assert reader.get("/api/bookmarks").json()[0]["note"] == "neu"
+    reader.delete(url)
+    assert reader.get("/api/bookmarks").json() == []
+    assert reader.post("/api/bookmarks", json={**body, "page": 99}).status_code == 404
+
+
+def test_user_management(admin, login):
+    new = {"username": "Neu", "password": "langgenug"}
+    user_id = admin.post("/api/admin/users", json=new).json()["id"]
+    assert admin.post("/api/admin/users", json={**new, "username": "neu"}).status_code == 400
+    client = login("neu", "langgenug")
+    admin.patch(f"/api/admin/users/{user_id}", json={"password": "ganz-anders"})
+    assert client.get("/api/me").status_code == 401
+    client = login("neu", "ganz-anders")
+    assert admin.delete(f"/api/admin/users/{user_id}").status_code == 204
+    assert client.get("/api/me").status_code == 401
+    me = admin.get("/api/me").json()["id"]
+    assert admin.delete(f"/api/admin/users/{me}").status_code == 400
