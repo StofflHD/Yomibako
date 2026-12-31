@@ -1,9 +1,11 @@
 <script>
   import { onDestroy, tick, untrack } from 'svelte';
   import { api, pageUrl } from '../lib/api.js';
+  import { offline } from '../lib/offline.svelte.js';
+  import { getPlace, notePlace, placeSent } from '../lib/places.js';
   import { matchPair, measure } from '../lib/crop.js';
   import { buildSpreads, sectionStart, spreadOf } from '../lib/spreads.js';
-  import { app, toast } from '../lib/state.svelte.js';
+  import { app, owner, toast } from '../lib/state.svelte.js';
 
   let { id } = $props();
 
@@ -31,6 +33,9 @@
     try {
       const data = await api.get(`/books/${id}`);
       const asked = Number(app.route.query.get('page'));
+      // Ohne Verbindung kennt nur dieses Gerät den letzten Stand.
+      const place = data.offline ? getPlace(id, owner()) : undefined;
+      if (place !== undefined) Object.assign(data, { page: place, completed: false });
       settings = data.settings ?? { mode: 'single', direction: data.default_direction, fit: 'page', crop: false };
       page = asked >= 1 ? Math.min(asked, data.page_count) - 1 : data.completed ? 0 : (data.page ?? 0);
       book = data;
@@ -56,7 +61,9 @@
     if (unsaved === null) return;
     const value = unsaved;
     unsaved = null;
-    api.put(`/books/${id}/progress`, { page: value }, { keepalive: true }).catch((e) => {
+    const at = notePlace(id, value, owner());
+    api.put(`/books/${id}/progress`, { page: value }, { keepalive: true }).then(() => placeSent(id, at, !!offline.books[id]), (e) => {
+      if (offline.books[id] && app.offline) return; // wird nachgetragen
       unsaved ??= value;
       toast(`Fortschritt nicht gespeichert. ${e.message}`);
     });
@@ -161,7 +168,7 @@
   }
   function close() {
     save();
-    location.replace(`#/series/${book.series_id}`);
+    location.replace(app.offline ? '#/offline' : `#/series/${book.series_id}`);
   }
   function jump(target) {
     if (webtoon) {
@@ -323,7 +330,7 @@
 {/snippet}
 
 {#if error}
-  <main class="message"><p>{error}</p><a class="button" href="#/library">Zur Bibliothek</a></main>
+  <main class="message"><p>{error}</p><a class="button" href={app.offline ? '#/offline' : '#/library'}>{app.offline ? 'Gespeicherte Bücher' : 'Zur Bibliothek'}</a></main>
 {:else if book}
   <!-- Tastatur und Menü bieten dieselben Aktionen wie Tippen und Wischen. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

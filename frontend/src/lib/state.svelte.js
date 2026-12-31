@@ -1,4 +1,7 @@
-export const app = $state({ user: null, toast: '', route: parse() });
+export const app = $state({ user: null, offline: false, install: null, toast: '', route: parse() });
+
+/** Wem ein auf dem Gerät gemerkter Lesestand gehört. */
+export const owner = () => (app.user.role === 'guest' ? 'guest' : app.user.id);
 
 function parse() {
   const [path, query = ''] = location.hash.slice(1).split('?');
@@ -7,6 +10,13 @@ function parse() {
 }
 
 window.addEventListener('hashchange', () => (app.route = parse()));
+
+// Der Browser bietet das Installieren an; den Knopf dazu zeigen die Einstellungen.
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  app.install = event;
+});
+window.addEventListener('appinstalled', () => (app.install = null));
 
 let timer;
 export function toast(message) {

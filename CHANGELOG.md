@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.12.0
+
+- Yomibako lässt sich als App installieren (braucht HTTPS)
+- Bücher zum Offline-Lesen auf dem Gerät speichern; der Lesestand wird nachgetragen, sobald der Server wieder erreichbar ist
+
 ## 0.11.0
 
 - PDF lesen, mit allen Funktionen des Readers

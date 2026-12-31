@@ -1,6 +1,7 @@
 """HTTP-Schnittstelle und Auslieferung der Weboberfläche."""
 
 import json
+import mimetypes
 import os
 import sqlite3
 import tempfile
@@ -32,6 +33,7 @@ from .uploads import Upload, free_space, remove_leftovers
 COOKIE = "yomibako_session"
 # Browser ohne Anmeldung. Getrennt, damit ihr Lesestand ein An- und Abmelden übersteht.
 GUEST_COOKIE = "yomibako_browser"
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # fehlt Python
 STATIC_DIR = Path(__file__).parent / "static"
 IMMUTABLE = "private, max-age=31536000, immutable"
 CSP = (
@@ -417,14 +419,18 @@ def mark(db: sqlite3.Connection, user_id: int, books: list[sqlite3.Row], complet
                 )
 
 
-def save_progress(db, user_id: int, book_id: int, page: int, completed: bool) -> None:
+def save_progress(
+    db, user_id: int, book_id: int, page: int, completed: bool, at: float | None = None
+) -> None:
     # Einmal beendete Bücher bleiben beim erneuten Durchblättern „gelesen“.
     db.execute(
         "INSERT INTO progress (user_id, book_id, page, completed, updated_at)"
-        " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET page = excluded.page,"
-        " completed = max(completed, excluded.completed), updated_at = excluded.updated_at,"
-        " hidden = 0",
-        (user_id, book_id, page, completed, time.time()),
+        " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET"
+        " page = CASE WHEN excluded.updated_at >= updated_at THEN excluded.page ELSE page END,"
+        " hidden = CASE WHEN excluded.updated_at >= updated_at THEN 0 ELSE hidden END,"
+        " completed = max(completed, excluded.completed),"
+        " updated_at = max(updated_at, excluded.updated_at)",
+        (user_id, book_id, page, completed, at or time.time()),
     )
 
 
@@ -592,6 +598,8 @@ def save_solo(book_id: int, body: Solo, user: Profile, db: Db):
 
 class PageRead(BaseModel):
     page: int = Field(ge=0)
+    # Sekunden seit dem Lesen, wenn ein Gerät ohne Verbindung war und nachträgt
+    age: float = Field(0, ge=0, le=auth.GUEST_AGE)
 
 
 @api.put("/books/{book_id}/progress", status_code=204)
@@ -599,7 +607,7 @@ def update_progress(book_id: int, body: PageRead, user: Profile, db: Db):
     last = max(get_book(db, user, book_id)["page_count"] - 1, 0)
     page = min(body.page, last)
     with db:
-        save_progress(db, user["id"], book_id, page, page == last)
+        save_progress(db, user["id"], book_id, page, page == last, time.time() - body.age)
 
 
 @api.put("/books/{book_id}/read", status_code=204)

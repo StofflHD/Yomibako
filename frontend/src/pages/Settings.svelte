@@ -1,5 +1,6 @@
 <script>
   import { api, loadUser, refreshBrowser } from '../lib/api.js';
+  import { clearDevice, offline } from '../lib/offline.svelte.js';
   import TakeOver from '../lib/TakeOver.svelte';
   import { app, toast } from '../lib/state.svelte.js';
   import { applyTheme, getTheme } from '../lib/theme.js';
@@ -9,6 +10,13 @@
   let next = $state('');
   let error = $state('');
   let sessions = $state([]);
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && navigator.maxTouchPoints > 1);
+  async function install() {
+    const prompt = app.install;
+    app.install = null; // gilt nur einmal
+    await prompt.prompt();
+  }
   const guest = app.user.role === 'guest';
   const load = () => api.get('/me/sessions').then((result) => (sessions = result));
   if (!guest) {
@@ -33,6 +41,9 @@
     await load();
   }
   async function logout() {
+    const saved = Object.keys(offline.books).length;
+    if (saved && !confirm(`Beim Abmelden ${saved === 1 ? 'wird ein offline gespeichertes Buch' : `werden ${saved} offline gespeicherte Bücher`} von diesem Gerät entfernt. Abmelden?`)) return;
+    await clearDevice();
     await api.post('/logout');
     await loadUser();
     location.hash = '#/';
@@ -67,6 +78,20 @@
       </select>
     </label>
   </section>
+
+  {#if !installed}
+    <section class="panel stack">
+      <h2>Als App nutzen</h2>
+      {#if !offline.supported}
+        <p>Über eine sichere Adresse (<code>https://</code>) lässt sich Yomibako als App installieren, und du kannst Bücher zum Offline-Lesen speichern. Mit einem Reverse Proxy samt Zertifikat geht das auch im Heimnetz.</p>
+      {:else if app.install}
+        <p>Mit eigenem Symbol und ohne Browserleiste. Bücher speicherst du auf der Seite einer Serie zum Offline-Lesen.</p>
+        <div><button onclick={install}>Installieren</button></div>
+      {:else}
+        <p>{apple ? 'Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App hat dort ihren eigenen Lesestand; mit einem Konto ist er überall gleich.' : 'Wähle im Menü des Browsers „App installieren“ oder „Zum Startbildschirm hinzufügen“.'} Bücher speicherst du auf der Seite einer Serie zum Offline-Lesen.</p>
+      {/if}
+    </section>
+  {/if}
 
   {#if guest}
     <section class="panel stack">

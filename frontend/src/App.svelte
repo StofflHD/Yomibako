@@ -1,5 +1,7 @@
 <script>
-  import { loadUser } from './lib/api.js';
+  import { untrack } from 'svelte';
+  import { loadUser, rememberedUser } from './lib/api.js';
+  import { loadSaved, offline, sendPlaces } from './lib/offline.svelte.js';
   import { app, toast } from './lib/state.svelte.js';
   import Admin from './pages/Admin.svelte';
   import Bookmarks from './pages/Bookmarks.svelte';
@@ -7,30 +9,44 @@
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
   import Login from './pages/Login.svelte';
+  import Offline from './pages/Offline.svelte';
   import Reader from './pages/Reader.svelte';
   import Series from './pages/Series.svelte';
   import Settings from './pages/Settings.svelte';
 
   let loading = $state(true);
-  let offline = $state('');
+  let failed = $state('');
 
   async function start() {
-    loading = true;
-    offline = '';
+    failed = '';
     try {
+      await loadSaved().catch(() => {}); // etwa in privaten Fenstern gesperrt
       await loadUser();
+      await sendPlaces(); // bevor eine Seite den alten Stand lädt
     } catch (error) {
-      offline = error.message;
+      app.user ??= rememberedUser();
+      failed = error.message;
     }
     loading = false;
   }
   start();
 
-  const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, settings: Settings };
+  // Zurück im Netz: wieder verbinden und nachtragen, was offline gelesen wurde.
+  const reconnect = () => app.offline && document.visibilityState === 'visible' && start();
+  window.addEventListener('online', reconnect);
+  document.addEventListener('visibilitychange', reconnect);
+  $effect(() => {
+    if (app.user && !app.offline) untrack(sendPlaces);
+  });
+
+  const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, offline: Offline, settings: Settings };
   const adminPages = { files: Files, admin: Admin };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
-  const closed = $derived(guest && app.user.login_required);
+  const closed = $derived(guest && app.user.login_required && !app.offline);
+  const savedCount = $derived(Object.keys(offline.books).length);
+  // Beim Start ohne Verbindung bleibt nur, was auf dem Gerät liegt.
+  const stranded = $derived(failed && app.offline && app.user && savedCount);
   const Page = $derived.by(() => {
     if (closed) return Login;
     const { page } = app.route;
@@ -42,6 +58,7 @@
     ['', 'Start'],
     ['library', 'Bibliothek'],
     ['bookmarks', 'Lesezeichen'],
+    ...(savedCount || app.route.page === 'offline' ? [['offline', 'Offline']] : []),
     ['settings', guest ? 'Einstellungen' : 'Konto'],
     ...(admin ? [['files', 'Dateien'], ['admin', 'Verwaltung']] : []),
     ...(guest ? [['login', 'Anmelden']] : []),
@@ -52,12 +69,14 @@
   });
 </script>
 
-{#if offline}
-  <main class="stack"><p>{offline}</p><button onclick={start}>Erneut versuchen</button></main>
+{#if failed && !stranded && !(app.user && !app.offline)}
+  <main class="stack"><p>{failed}</p><button onclick={start}>Erneut versuchen</button></main>
 {:else if loading}
   <!-- kurz leer, statt die falsche Navigation aufblitzen zu lassen -->
 {:else if app.route.page === 'read' && !closed}
   {#key app.route.id}<Reader id={app.route.id} />{/key}
+{:else if stranded}
+  <main><Offline retry={start} /></main>
 {:else}
   <header>
     <a class="brand" href="#/"><img src="/icon.svg" alt="" width="28" height="28" />Yomibako</a>
@@ -67,7 +86,7 @@
       {/each}
     </nav>
   </header>
-  <main>{#key `${app.route.page}/${app.route.id}/${app.user.username}`}<Page />{/key}</main>
+  <main>{#key `${app.route.page}/${app.route.id}/${app.user.username}`}<Page retry={start} />{/key}</main>
 {/if}
 
 <div class={['toast', { visible: app.toast }]} role="status">{app.toast}</div>

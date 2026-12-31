@@ -12,6 +12,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 
 - **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch.
 - **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Beim Anmelden lassen sie sich ins Konto übernehmen.
+- **Als App und offline:** Auf Handy, Tablet und PC installieren und einzelne Bücher ohne Verbindung lesen
 - **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen.
@@ -103,6 +104,14 @@ Alle Einstellungen stehen kommentiert in `/etc/yomibako.env`. Danach neu starten
 ```bash
 systemctl restart yomibako
 ```
+
+### Als App und offline lesen
+
+Browser erlauben beides nur über HTTPS, also über einen [Reverse Proxy](docs/reverse-proxy.md) mit Zertifikat. Unter `http://192.168.1.50:8080` fehlen die Knöpfe dafür.
+
+- **Installieren:** unter **Einstellungen** (oder **Konto**), auf iPhone und iPad in Safari über *Teilen → Zum Home-Bildschirm*. Die App hat dort einen eigenen Lesestand; mit einem Konto ist er überall gleich.
+- **Offline lesen:** In einer Serie beim Buch auf **Offline speichern** tippen und warten, bis es fertig ist. Unter **Offline** stehen alle gespeicherten Bücher. Den Lesestand trägt Yomibako nach, sobald der Server wieder erreichbar ist. Lesezeichen und Einstellungen brauchen eine Verbindung.
+- Beim Abmelden werden die gespeicherten Bücher vom Gerät entfernt. Schützt du einen Ordner nachträglich, bleiben schon gespeicherte Kopien auf den Geräten.
 
 ### Sichern
 

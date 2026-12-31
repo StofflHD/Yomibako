@@ -170,3 +170,44 @@ test('Die Bibliothek lädt nur bei Änderungen neu', async ({ page }) => {
   await page.waitForTimeout(500);
   expect(calls).toBe(2);
 });
+
+test('Offline lesen und den Lesestand nachtragen', async ({ page, context }) => {
+  await page.goto('/#/library');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.getByRole('link', { name: 'Nachtzug Nord' }).click();
+  await page.getByRole('button', { name: 'Band 1: Offline speichern' }).click();
+  await expect(page.getByRole('button', { name: 'Band 1: Offline entfernen' })).toBeVisible();
+
+  await context.setOffline(true);
+  await page.goto('/#/');
+  await page.reload();
+  await expect(page.getByText('Keine Verbindung zum Server.')).toBeVisible();
+  await expect.poll(() => page.locator('main img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+
+  await page.getByRole('link', { name: 'Nachtzug Nord' }).click();
+  await expect(pageImage(page, 1)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(pageImage(page, 3)).toBeVisible();
+  await expect.poll(() => pageImage(page, 3).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.keyboard.press('o');
+  await expect.poll(() => page.getByAltText('Zu Seite 5').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  // Auch nach einem Neustart ohne Verbindung geht es an derselben Stelle weiter.
+  await page.reload();
+  await expect(pageImage(page, 3)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Band 1 · Seite 3 von 12')).toBeVisible();
+
+  const sent = page.waitForResponse((r) => r.url().endsWith('/progress') && r.ok());
+  await context.setOffline(false);
+  await sent;
+  await page.goto('/#/');
+  await expect(page.getByText('Band 1 · Seite 3 von 12')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Offline' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Nachtzug Nord, Band 1 entfernen' }).click();
+  await expect(page.getByText('Noch nichts gespeichert.')).toBeVisible();
+  expect(await page.evaluate(async () => (await caches.keys()).filter((name) => name.includes('book')))).toEqual([]);
+});

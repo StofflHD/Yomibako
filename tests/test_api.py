@@ -184,6 +184,31 @@ def test_progress_is_per_user(admin, reader):
     assert admin.get("/api/home").json()["reading"] == []
 
 
+def test_late_progress_never_beats_newer(reader):
+    book = series(reader)["books"][0]
+    url = f"/api/books/{book['id']}"
+    assert reader.put(f"{url}/progress", json={"page": 1, "age": 3600}).status_code == 204
+    assert reader.get(url).json()["page"] == 1
+    reader.put(f"{url}/progress", json={"page": 0, "age": 60})
+    assert reader.get(url).json()["page"] == 0
+    # Vor zwei Stunden offline zu Ende gelesen: gelesen ja, Seite nein.
+    reader.put(f"{url}/progress", json={"page": 2, "age": 7200})
+    detail = reader.get(url).json()
+    assert (detail["page"], detail["completed"]) == (0, True)
+
+
+def test_app_files(app):
+    with TestClient(app) as client:
+        manifest = client.get("/manifest.webmanifest")
+        assert manifest.headers["content-type"].startswith("application/manifest+json")
+        for icon in manifest.json()["icons"]:
+            data = Image.open(io.BytesIO(client.get(icon["src"]).content))
+            assert f"{data.width}x{data.height}" == icon["sizes"]
+        worker = client.get("/sw.js")
+        assert "javascript" in worker.headers["content-type"]
+        assert worker.headers["cache-control"] == "no-cache"
+
+
 def test_hidden_until_opened_again(admin, reader):
     book = series(reader)["books"][0]
     url = f"/api/books/{book['id']}"
