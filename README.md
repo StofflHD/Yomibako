@@ -50,7 +50,7 @@ apt update && apt install -y git
 ```
 
 ```bash
-git clone <Adresse dieses Repositorys> /opt/yomibako-src
+git clone https://github.com/StofflHD/Yomibako.git /opt/yomibako-src
 ```
 
 ```bash
