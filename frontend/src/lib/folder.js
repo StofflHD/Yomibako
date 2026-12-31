@@ -1,5 +1,5 @@
 // Zerlegt ausgewählte Ordner in Uploads: ein Eintrag je Archiv, einer je Bildordner.
-export const ARCHIVE = /(\.part\d+)?\.(cbz|cbr|zip|rar|r\d\d)$/i;
+export const ARCHIVE = /(\.part\d+)?\.(cbz|cbr|zip|rar|pdf|r\d\d)$/i;
 const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
 const HIDDEN = /^([.@]|#recycle|__MACOSX$)/; // überspringt auch der Scanner
 

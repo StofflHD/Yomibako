@@ -20,9 +20,9 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
-Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch. PDF geht noch nicht.
+Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5), PDF und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch.
 
-CBR-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). Archive mit Passwort gehen nicht.
+CBR-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). PDF-Seiten zeichnet der Server beim Lesen als Bild; gescannte Seiten behalten ihre Auflösung. Dateien mit Passwort gehen nicht.
 
 ## Ordnerstruktur
 
@@ -90,7 +90,7 @@ chmod -R o+rX /pfad/auf/dem/host/manga
 
 ### Lokale Bücher ohne NAS
 
-Unter **Dateien** lassen sich CBZ, CBR, ZIP und RAR oder ganze Ordner hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+Unter **Dateien** lassen sich CBZ, CBR, ZIP, RAR und PDF oder ganze Ordner hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
 
 ```bash
 pct resize 120 rootfs +10G

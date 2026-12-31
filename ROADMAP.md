@@ -1,10 +1,9 @@
 # Roadmap
 
-Stand: Version 0.10.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.11.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Als Nächstes
 
-- [ ] **PDF** lesen
 - [ ] **Installierbare Web-App (PWA)** mit Offline-Lesen einzelner Bände
 
 ## Später

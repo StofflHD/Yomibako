@@ -6,7 +6,7 @@
   import { addUploads, uploads } from '../lib/uploads.svelte.js';
 
   // .r00, .r01 … sind Teile alter mehrteiliger RAR-Archive.
-  const ACCEPT = ['.cbz', '.cbr', '.zip', '.rar', ...Array.from({ length: 100 }, (_, n) => `.r${String(n).padStart(2, '0')}`)].join();
+  const ACCEPT = ['.cbz', '.cbr', '.zip', '.rar', '.pdf', ...Array.from({ length: 100 }, (_, n) => `.r${String(n).padStart(2, '0')}`)].join();
   const path = $derived(app.route.query.get('path') ?? '');
   const crumbs = $derived(path ? path.split('/').map((name, i, all) => ({ name, path: all.slice(0, i + 1).join('/') })) : []);
 
@@ -50,7 +50,7 @@
   async function upload(found, folder = path) {
     if (!found.length) return;
     let { items, skipped } = plan(found, folder);
-    if (!items.length) return toast('Hier ist nichts zum Hochladen dabei. Es gehen CBZ, CBR, ZIP, RAR und Ordner mit Bildern.');
+    if (!items.length) return toast('Hier ist nichts zum Hochladen dabei. Es gehen CBZ, CBR, ZIP, RAR, PDF und Ordner mit Bildern.');
 
     // Vorab prüfen: Das erspart das Übertragen großer Dateien, die es schon gibt.
     const target = (f) => (f.folder ? `${f.folder}/${f.name}` : f.name);

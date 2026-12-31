@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.11.0
+
+- PDF lesen, mit allen Funktionen des Readers
+
 ## 0.10.0
 
 - Geschützte Ordner: Unter Verwaltung → Zugriff festlegen, welche Konten einen Ordner sehen

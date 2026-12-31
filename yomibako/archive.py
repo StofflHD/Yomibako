@@ -1,4 +1,4 @@
-"""Lesen von Büchern: CBZ/ZIP- und CBR/RAR-Archive sowie Bildordner."""
+"""Lesen von Büchern: CBZ/ZIP- und CBR/RAR-Archive, PDF sowie Bildordner."""
 
 import io
 import json
@@ -13,9 +13,9 @@ from pathlib import Path, PurePosixPath
 from defusedxml import ElementTree
 from PIL import Image
 
-from . import rar
+from . import pdf, rar
 
-ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar"}
+ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar", ".pdf"}
 IMAGE_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -58,21 +58,23 @@ def is_image(name: str) -> bool:
 class Book:
     """Einheitlicher Zugriff auf Archiv oder Ordner; als Kontextmanager benutzen.
 
-    kind ist "dir" für Bildordner und "zip" für jede Archivdatei. Ob ZIP oder
-    RAR, entscheidet der Inhalt, denn viele CBR-Dateien sind in Wahrheit ZIP.
+    kind ist "dir" für Bildordner und "zip" für jede Datei. Ob ZIP, RAR oder
+    PDF, entscheidet der Inhalt, denn viele CBR-Dateien sind in Wahrheit ZIP.
     """
 
     def __init__(self, path: Path, kind: str):
         self.path, self.kind, self._zip, self._rar = path, kind, None, False
+        self._pdf = False
 
     def __enter__(self):
         if self.kind == "zip":
             try:
                 self._rar = rar.rar_version(self.path) is not None
-                if not self._rar:
+                self._pdf = not self._rar and pdf.is_pdf(self.path)
+                if not self._rar and not self._pdf:
                     self._zip = zipfile.ZipFile(self.path)
             except zipfile.BadZipFile as exc:
-                raise BookError("Die Datei ist beschädigt oder kein CBZ/CBR-Archiv.") from exc
+                raise BookError("Die Datei ist beschädigt oder kein CBZ, CBR oder PDF.") from exc
             except (zipfile.LargeZipFile, OSError, ValueError, NotImplementedError) as exc:
                 raise BookError(f"Archiv nicht lesbar: {exc}") from exc
         return self
@@ -86,12 +88,20 @@ class Book:
             names = [i.filename for i in self._zip.infolist() if not i.is_dir()]
         elif self._rar:
             names = self._rar_files()
+        elif self._pdf:
+            return [f"{n}.jpg" for n in range(1, self._from_pdf(pdf.page_count) + 1)]
         else:
             try:
                 names = [e.name for e in os.scandir(self.path) if e.is_file(follow_symlinks=False)]
             except OSError as exc:
                 raise BookError(f"Ordner nicht lesbar: {exc}") from exc
         return sorted(filter(is_image, names), key=page_key)
+
+    def _from_pdf(self, action, *args):
+        try:
+            return action(self.path, *args)
+        except (pdf.PdfError, OSError) as exc:
+            raise BookError(str(exc)) from exc
 
     def _rar_files(self) -> list[str]:
         try:
@@ -108,6 +118,8 @@ class Book:
                 return self._zip.read(info)
             if self._rar:
                 return rar.read_file(self.path, name, limit)
+            if self._pdf:
+                return self._from_pdf(pdf.render, int(name.removesuffix(".jpg")) - 1)
             file = self.path / name
             if file.stat().st_size > limit:
                 raise BookError("Datei ist zu groß.")
@@ -120,8 +132,19 @@ class Book:
         except Exception as exc:
             raise BookError(f"Seite nicht lesbar: {exc}") from exc
 
+    def preview(self, name: str, width: int) -> bytes:
+        """Verkleinertes Bild für Cover und Seitenübersicht."""
+        if self._pdf:
+            # Klein zu zeichnen geht viel schneller als erst groß und dann zu schrumpfen.
+            raw = self._from_pdf(pdf.render, int(name.removesuffix(".jpg")) - 1, width)
+        else:
+            raw = self.read(name)
+        return make_cover(raw, width)
+
     def info(self) -> dict:
         """Liest ComicInfo.xml; fehlende oder kaputte Metadaten sind kein Fehler."""
+        if self._pdf:
+            return {}
         if self._zip or self._rar:
             names = self._zip.namelist() if self._zip else self._rar_files()
             name = next((n for n in names if n.lower().endswith("comicinfo.xml")), None)
@@ -136,6 +159,8 @@ class Book:
 
     def dimensions(self, pages: list[str]) -> list[list[int]]:
         """Breite und Höhe jeder Seite; [0, 0], wenn eine Seite nicht lesbar ist."""
+        if self._pdf:
+            return self._from_pdf(pdf.dimensions)
         result = []
         for name in pages:
             try:
@@ -284,7 +309,7 @@ def clean_name(name: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip() or name
 
 
-def make_cover(raw: bytes, width: int = 400) -> bytes:
+def make_cover(raw: bytes, width: int) -> bytes:
     try:
         with _open_image(io.BytesIO(raw)) as image:
             image.draft("RGB", (width, width * 2))

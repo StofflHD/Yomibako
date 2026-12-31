@@ -20,7 +20,7 @@ from starlette.requests import ClientDisconnect
 from . import __version__, access, auth, backup, files, rar
 from . import db as database
 from .access import allowed
-from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
+from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps
 from .backup import BackupError, BackupWorker
 from .config import Config
 from .files import FileError
@@ -553,7 +553,7 @@ def cover(book_id: int, request: Request, user: Viewer, db: Db):
         with state.cover_slots:  # auf kleinen Containern nicht alles zugleich rechnen
             if not target.exists():
                 with open_book(request, book, whole=False) as archive:
-                    data = make_cover(archive.read(names[0]))
+                    data = archive.preview(names[0], 400)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 for old in target.parent.glob(f"{book_id}-*.webp"):
                     old.unlink(missing_ok=True)
@@ -571,7 +571,7 @@ def thumbnail(book_id: int, page: int, request: Request, user: Viewer, db: Db):
     if not 0 <= page < len(names):
         raise HTTPException(404, "Diese Seite gibt es nicht.")
     with request.app.state.cover_slots, open_book(request, book) as archive:
-        data = make_cover(archive.read(names[page]), 200)
+        data = archive.preview(names[page], 200)
     return Response(data, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
 
 

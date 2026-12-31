@@ -28,7 +28,7 @@ class Upload:
         self.page = bool(folder) and (is_image(name) or name == "ComicInfo.xml")
         archive = PurePosixPath(name).suffix.lower() in ARCHIVE_TYPES or self.old_part
         if not archive and not self.page:
-            raise FileError(400, "Nur CBZ, CBR, ZIP, RAR und Ordner mit Bildern sind möglich.")
+            raise FileError(400, "Nur CBZ, CBR, ZIP, RAR, PDF und Ordner mit Bildern sind möglich.")
         self.directory = directory
         parts = folder.split("/") if folder else []
         self.path = join("/".join(check_name(p, "Der Ordnername") for p in parts), name)

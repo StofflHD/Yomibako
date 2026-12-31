@@ -57,7 +57,7 @@ test('Dateien verwalten', async ({ page }) => {
   await expect(row(page, 'Neu.cbz')).toBeVisible();
 
   await page.getByLabel('Dateien zum Hochladen').setInputFiles({ name: 'kaputt.cbz', mimeType: '', buffer: Buffer.from('nix') });
-  await expect(page.getByText('Die Datei ist beschädigt oder kein CBZ/CBR-Archiv.')).toBeVisible();
+  await expect(page.getByText('Die Datei ist beschädigt oder kein CBZ, CBR oder PDF.')).toBeVisible();
 
   await page.getByLabel('Alle auswählen').check();
   await page.getByRole('button', { name: 'Löschen' }).click();

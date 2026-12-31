@@ -1,7 +1,7 @@
 """Gleicht die Medienordner mit der Datenbank ab.
 
 Regeln:
-- Ein Archiv (CBZ, CBR, ZIP, RAR) oder ein Ordner mit Bildern ist ein Buch.
+- Eine Datei (CBZ, CBR, ZIP, RAR, PDF) oder ein Ordner mit Bildern ist ein Buch.
 - Der übergeordnete Ordner ist die Serie; Bücher direkt im Medienordner
   bilden je eine eigene Serie.
 - Verschwundene Bücher werden nur ausgeblendet. Fortschritt und Lesezeichen
