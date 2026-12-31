@@ -20,7 +20,7 @@
     try {
       app.user = await api.get('/me');
     } catch (error) {
-      if (error.message !== 'Bitte anmelden.') offline = error.message;
+      offline = error.message;
     }
     loading = false;
   }
@@ -28,15 +28,21 @@
 
   const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, settings: Settings };
   const adminPages = { files: Files, admin: Admin };
-  const Page = $derived(
-    (app.user?.role === 'admin' && adminPages[app.route.page]) || (pages[app.route.page] ?? Home),
-  );
+  const admin = $derived(app.user?.role === 'admin');
+  const guest = $derived(app.user?.role === 'guest');
+  const Page = $derived.by(() => {
+    const { page } = app.route;
+    if (adminPages[page]) return admin ? adminPages[page] : Login;
+    if (page === 'login' && guest) return Login;
+    return pages[page] ?? Home;
+  });
   const links = $derived([
     ['', 'Start'],
     ['library', 'Bibliothek'],
     ['bookmarks', 'Lesezeichen'],
-    ['settings', 'Konto'],
-    ...(app.user?.role === 'admin' ? [['files', 'Dateien'], ['admin', 'Verwaltung']] : []),
+    ['settings', guest ? 'Einstellungen' : 'Konto'],
+    ...(admin ? [['files', 'Dateien'], ['admin', 'Verwaltung']] : []),
+    ...(guest ? [['login', 'Anmelden']] : []),
   ]);
 
   window.addEventListener('unhandledrejection', (event) => {
@@ -47,9 +53,7 @@
 {#if offline}
   <main class="stack"><p>{offline}</p><button onclick={start}>Erneut versuchen</button></main>
 {:else if loading}
-  <!-- kurz leer, statt die Anmeldung aufblitzen zu lassen -->
-{:else if !app.user}
-  <Login />
+  <!-- kurz leer, statt die falsche Navigation aufblitzen zu lassen -->
 {:else if app.route.page === 'read'}
   {#key app.route.id}<Reader id={app.route.id} />{/key}
 {:else}
@@ -61,7 +65,7 @@
       {/each}
     </nav>
   </header>
-  <main>{#key `${app.route.page}/${app.route.id}`}<Page />{/key}</main>
+  <main>{#key `${app.route.page}/${app.route.id}/${app.user.username}`}<Page />{/key}</main>
 {/if}
 
 <div class={['toast', { visible: app.toast }]} role="status">{app.toast}</div>

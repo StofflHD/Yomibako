@@ -5,6 +5,7 @@ from conftest import HEADERS
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from yomibako import auth
 from yomibako.auth import LoginLimiter
 
 
@@ -13,22 +14,89 @@ def series(client, title="Testserie"):
     return client.get(f"/api/series/{item['id']}").json()
 
 
-def test_everything_needs_login(app):
-    client = TestClient(app, headers=HEADERS)
-    open_paths = {"/api/login", "/api/health", "/api/{path:path}"}
-    checked = 0
+def test_reading_is_open_and_the_rest_is_not(app):
+    """Ohne Anmeldung: lesen ja, verwalten und fremde Konten nein."""
     from yomibako.app import api
 
-    for route in api.routes:
-        if route.path in open_paths:
-            continue
-        url = route.path
-        for name in ("series_id", "book_id", "bookmark_id", "session_id", "user_id", "page"):
-            url = url.replace(f"{{{name}}}", "1")
-        for method in route.methods:
-            assert client.request(method, url).status_code == 401, (method, url)
-            checked += 1
-    assert checked > 20
+    account = {"/api/logout", "/api/me/password", "/api/me/sessions", "/api/me/sessions/1"}
+    with TestClient(app, headers=HEADERS) as client:
+        client.post("/api/profile")
+        checked = 0
+        for route in api.routes:
+            url = route.path
+            for name in ("series_id", "book_id", "bookmark_id", "session_id", "user_id", "page"):
+                url = url.replace(f"{{{name}}}", "1")
+            if url in ("/api/login", "/api/{path:path}"):
+                continue
+            protected = url.startswith("/api/admin/") or url in account
+            for method in route.methods:
+                status = client.request(method, url).status_code
+                assert (status == 401) == protected, (method, url, status)
+                checked += protected
+        assert checked > 15
+
+
+def guests(db):
+    return db.execute("SELECT * FROM users WHERE guest").fetchall()
+
+
+def test_visitor_gets_a_profile_only_when_needed(app, db):
+    with TestClient(app, headers=HEADERS) as client:
+        assert client.get("/api/me").json() == {"id": 0, "username": "", "role": "guest"}
+        book = series(client)["books"][0]
+        assert client.get(f"/api/books/{book['id']}/pages/0").status_code == 200
+        url = f"/api/books/{book['id']}/progress"
+        assert client.put(url, json={"page": 1}).status_code == 401
+        assert not guests(db) and not client.cookies
+        client.post("/api/profile")
+        client.post("/api/profile")
+        assert len(guests(db)) == 1
+        assert client.put(url, json={"page": 1}).status_code == 204
+        assert series(client)["books"][0]["page"] == 1
+        # Ein zweiter Browser sieht davon nichts.
+        other = TestClient(app, headers=HEADERS)
+        other.post("/api/profile")
+        assert series(other)["books"][0]["page"] is None
+
+
+def test_login_keeps_the_browser_profile(app, db):
+    with TestClient(app, headers=HEADERS) as client:
+        client.post("/api/profile")
+        book = series(client)["books"][0]["id"]
+        client.put(f"/api/books/{book}/progress", json={"page": 1})
+        client.post("/api/login", json={"username": "chef", "password": "geheim-123"})
+        assert client.get("/api/me").json()["role"] == "admin"
+        assert series(client)["books"][0]["page"] is None
+        assert [u["username"] for u in client.get("/api/admin/users").json()] == ["chef", "leser"]
+        (guest,) = guests(db)
+        assert client.delete(f"/api/admin/users/{guest['id']}").status_code == 404
+        client.post("/api/logout")
+        assert client.get("/api/me").json()["role"] == "guest"
+        assert series(client)["books"][0]["page"] == 1
+        # Als Browser-Profil kann sich niemand anmelden.
+        body = {"username": guest["username"], "password": ""}
+        assert client.post("/api/login", json=body).status_code == 401
+
+
+def test_old_profiles_expire(app, db):
+    old = auth.create_guest(db, "")
+    auth.create_session(db, 1, "", 0)  # Anmeldungen räumen Profile nicht weg
+    assert auth.find_session(db, old, auth.GUEST_AGE)
+    with db:
+        db.execute("UPDATE users SET created_at = 0 WHERE guest")
+        db.execute("UPDATE sessions SET last_seen = 0 WHERE user_id != 1")
+    auth.create_guest(db, "")
+    assert len(guests(db)) == 1
+
+
+def test_untrusted_proxy_is_reported(admin):
+    def status(headers):
+        return admin.get("/api/admin/scan", headers=headers).json()["untrusted_proxy"]
+
+    assert status({}) is None
+    assert status({"X-Forwarded-For": "10.0.0.5"}) == "testclient"
+    # Bei vertrauten Proxys hat uvicorn die Adresse des Besuchers schon übernommen.
+    assert status({"X-Forwarded-For": "testclient"}) is None
 
 
 def test_admin_routes_reject_readers(reader):
@@ -62,7 +130,7 @@ def test_logout_ends_session(reader):
     token = reader.cookies["yomibako_session"]
     assert reader.post("/api/logout").status_code == 204
     reader.cookies.set("yomibako_session", token)
-    assert reader.get("/api/me").status_code == 401
+    assert reader.get("/api/me").json()["role"] == "guest"
 
 
 def test_password_change_logs_out_other_devices(reader, login):
@@ -74,7 +142,7 @@ def test_password_change_logs_out_other_devices(reader, login):
     good = {"current": "geheim-456", "new": "neues-passwort"}
     assert reader.put("/api/me/password", json=good).status_code == 204
     assert reader.get("/api/me").status_code == 200
-    assert other.get("/api/me").status_code == 401
+    assert other.get("/api/me").json()["role"] == "guest"
     login("leser", "neues-passwort")
 
 
@@ -164,9 +232,9 @@ def test_user_management(admin, login):
     assert admin.post("/api/admin/users", json={**new, "username": "neu"}).status_code == 400
     client = login("neu", "langgenug")
     admin.patch(f"/api/admin/users/{user_id}", json={"password": "ganz-anders"})
-    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me").json()["role"] == "guest"
     client = login("neu", "ganz-anders")
     assert admin.delete(f"/api/admin/users/{user_id}").status_code == 204
-    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me").json()["role"] == "guest"
     me = admin.get("/api/me").json()["id"]
     assert admin.delete(f"/api/admin/users/{me}").status_code == 400

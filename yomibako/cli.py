@@ -35,7 +35,9 @@ def main() -> None:
     db = database.connect(config.db_path)
     try:
         if args.command == "user-list":
-            for row in db.execute("SELECT username, role FROM users ORDER BY username"):
+            for row in db.execute(
+                "SELECT username, role FROM users WHERE NOT guest ORDER BY username"
+            ):
                 print(f"{row['username']}\t{row['role']}")
         elif args.command == "user-add":
             password = ask_password(args)
@@ -43,7 +45,9 @@ def main() -> None:
             auth.create_user(db, args.username, password, role)
             print(f"Benutzer „{args.username}“ angelegt.")
         else:
-            row = db.execute("SELECT id FROM users WHERE username = ?", (args.username,)).fetchone()
+            row = db.execute(
+                "SELECT id FROM users WHERE username = ? AND NOT guest", (args.username,)
+            ).fetchone()
             if not row:
                 raise ValueError("Diesen Benutzer gibt es nicht.")
             auth.set_password(db, row["id"], ask_password(args))

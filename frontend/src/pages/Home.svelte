@@ -17,7 +17,7 @@
         <Grid>
           {#each data.reading as book (book.id)}
             <Cover
-              href="#/read/{book.id}" id={book.id} version={book.version} title={book.series_title}
+              href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title}
               subtitle="{book.title} · Seite {book.page + 1} von {book.page_count}"
               progress={(book.page + 1) / book.page_count}
             />
@@ -30,7 +30,7 @@
         <h1>Als Nächstes</h1>
         <Grid>
           {#each data.up_next as book (book.id)}
-            <Cover href="#/read/{book.id}" id={book.id} version={book.version} title={book.series_title} subtitle={book.title} />
+            <Cover href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title} subtitle={book.title} />
           {/each}
         </Grid>
       </section>

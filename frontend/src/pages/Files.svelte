@@ -4,7 +4,9 @@
   import { app, toast } from '../lib/state.svelte.js';
   import { addFiles, uploads } from '../lib/uploads.svelte.js';
 
-  const TYPES = /\.(cbz|cbr|zip|rar)$/i;
+  // .r00, .r01 … sind Teile alter mehrteiliger RAR-Archive.
+  const TYPES = /(\.part\d+)?\.(cbz|cbr|zip|rar|r\d\d)$/i;
+  const ACCEPT = ['.cbz', '.cbr', '.zip', '.rar', ...Array.from({ length: 100 }, (_, n) => `.r${String(n).padStart(2, '0')}`)].join();
   const path = $derived(app.route.query.get('path') ?? '');
   const crumbs = $derived(path ? path.split('/').map((name, i, all) => ({ name, path: all.slice(0, i + 1).join('/') })) : []);
 
@@ -101,7 +103,7 @@
     dialog.showModal();
     const input = dialog.querySelector('input');
     if (type === 'rename' && input) {
-      const dot = TYPES.test(action.name) ? action.name.lastIndexOf('.') : action.name.length;
+      const dot = action.name.match(TYPES)?.index ?? action.name.length;
       input.setSelectionRange(0, dot);
     }
   }
@@ -140,7 +142,7 @@
   function details(entry) {
     if (entry.type === 'folder') return entry.count === 1 ? '1 Buch' : `${entry.count} Bücher`;
     if (entry.type === 'other') return `${size(entry.size)}, kein Buch`;
-    return [entry.size !== null && size(entry.size), entry.page_count && `${entry.page_count} Seiten`].filter(Boolean).join(', ');
+    return [entry.size !== null && size(entry.size), entry.parts > 1 && `${entry.parts} Teile`, entry.page_count && `${entry.page_count} Seiten`].filter(Boolean).join(', ');
   }
 </script>
 
@@ -176,7 +178,7 @@
         <button onclick={() => ask('folder')}>Neuer Ordner</button>
       {/if}
       <input
-        bind:this={picker} class="picker" type="file" multiple accept=".cbz,.cbr,.zip,.rar" tabindex="-1" aria-label="Dateien zum Hochladen"
+        bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label="Dateien zum Hochladen"
         onchange={(e) => { upload(e.currentTarget.files); e.currentTarget.value = ''; }}
       />
     </div>

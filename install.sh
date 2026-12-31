@@ -346,9 +346,9 @@ do_install() {
 
   echo -e "\n${GN}${BD}Fertig!${CL} Yomibako läuft auf ${BD}$(ct_url)${CL}"
   if [[ $GENERATED_PW == 1 ]]; then
-    echo -e "  Anmeldung:       ${BD}$YB_USER${CL} / ${BD}$YB_PASSWORD${CL}  ${YW}(jetzt notieren)${CL}"
+    echo -e "  Admin-Anmeldung: ${BD}$YB_USER${CL} / ${BD}$YB_PASSWORD${CL}  ${YW}(jetzt notieren)${CL}"
   else
-    echo -e "  Anmeldung:       ${BD}$YB_USER${CL} mit deinem Passwort"
+    echo -e "  Admin-Anmeldung: ${BD}$YB_USER${CL} mit deinem Passwort"
   fi
   if [[ -z $YB_MEDIA ]]; then
     echo "  Mangas einbinden: pct set $CTID -mp0 /pfad/auf/dem/host,mp=/mnt/manga,ro=1 && pct reboot $CTID"

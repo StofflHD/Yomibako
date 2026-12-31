@@ -2,13 +2,15 @@
 
 Kein freies Programm kann alle Varianten: bsdtar scheitert an soliden
 RAR4-Archiven, unar an manchen RAR5-Archiven. Deshalb übernimmt bsdtar RAR5
-und unar das ältere Format.
+und unar das ältere Format. Mehrteilige RAR5-Archive liest volumes.py.
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -17,6 +19,9 @@ from pathlib import Path
 RAR4 = b"Rar!\x1a\x07\x00"
 RAR5 = b"Rar!\x1a\x07\x01\x00"
 TIMEOUT = 300
+# Mehrteilige Archive heißen x.part1.rar, x.part2.rar, … oder x.rar, x.r00, x.r01, …
+PART = re.compile(r"(.*)\.part(\d+)\.(?:rar|cbr)", re.I | re.S)
+OLD_PART = re.compile(r"(.*)\.r(\d\d)", re.I | re.S)
 # Ohne UTF-8-Locale brechen die Werkzeuge bei Umlauten in Dateinamen ab.
 ENV = {**os.environ, "LC_ALL": "C.UTF-8"}
 
@@ -32,6 +37,54 @@ def rar_version(path: Path) -> int | None:
     if magic.startswith(RAR5):
         return 5
     return 4 if magic.startswith(RAR4) else None
+
+
+def is_volume(path: Path) -> bool:
+    """Ob die Datei Teil eines mehrteiligen Archivs ist. Der Name allein genügt nicht."""
+    with open(path, "rb") as file:
+        head = file.read(64)
+    if head.startswith(RAR4):
+        return len(head) > 10 and bool(head[10] & 1)
+    if not head.startswith(RAR5):
+        return False
+    numbers, value, shift = [], 0, 0
+    for byte in head[12:]:  # nach Kennung und Prüfsumme: Zahlen mit variabler Länge
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if not byte & 0x80:
+            numbers.append(value)
+            value = shift = 0
+    # Größe, Art (1 = Hauptkopf), Kopf-Schalter, [Größe der Zusatzdaten], Archiv-Schalter
+    if len(numbers) < 5 or numbers[1] != 1:
+        return False
+    return bool(numbers[4 if numbers[2] & 1 else 3] & 1)
+
+
+def is_later_name(name: str) -> bool:
+    """Ob der Name nach einem zweiten oder späteren Teil aussieht."""
+    part = PART.fullmatch(name)
+    return bool(OLD_PART.fullmatch(name) or (part and int(part[2]) > 1))
+
+
+def later_volumes(name: str, others: list[str]) -> list[str]:
+    """Sucht zu einem ersten Teil die übrigen heraus, in der richtigen Reihenfolge."""
+    part = PART.fullmatch(name)
+    pattern, base = (PART, part[1]) if part else (OLD_PART, name.rpartition(".")[0])
+    matches = [(m, n) for n in others if is_later_name(n) and (m := pattern.fullmatch(n))]
+    found = [(int(m[2]), n) for m, n in matches if m[1].casefold() == base.casefold()]
+    return [n for _, n in sorted(found)]
+
+
+def volumes(path: Path) -> list[Path]:
+    """Alle Teile des Archivs; bei normalen Archiven nur die Datei selbst."""
+    if not is_volume(path):
+        return [path]
+    names = later_volumes(path.name, os.listdir(path.parent))
+    pattern, first = (PART, 2) if PART.fullmatch(path.name) else (OLD_PART, 0)
+    numbers = [int(pattern.fullmatch(n)[2]) for n in names]
+    if not numbers or numbers != list(range(first, first + len(numbers))):
+        raise RarError("Von diesem mehrteiligen Archiv fehlen Teile.")
+    return [path, *(path.with_name(n) for n in names)]
 
 
 def _run(*args) -> bytes:
@@ -58,12 +111,16 @@ def _error(output: bytes) -> RarError:
 
 def _entries(path: Path) -> list[dict]:
     """Inhaltsverzeichnis eines RAR4-Archivs."""
+    parts = volumes(path)
     output = _run("lsar", "-j", "--", str(path)).decode(errors="replace")
     try:
         # strict=False: lsar maskiert Steuerzeichen nicht überall, etwa in Kommentaren.
-        entries = json.loads(output, strict=False)["lsarContents"]
+        listing = json.loads(output, strict=False)
+        entries = listing["lsarContents"]
     except (ValueError, KeyError):
         raise RarError("Das Inhaltsverzeichnis des RAR-Archivs ist nicht lesbar.") from None
+    if len(parts) > 1 and listing.get("lsarProperties", {}).get("XADIsCorrupted"):
+        raise RarError("Von diesem mehrteiligen Archiv fehlen Teile oder es ist beschädigt.")
     if any(e.get("XADIsLink") for e in entries):
         raise RarError("Archive mit Verknüpfungen werden nicht unterstützt.")
     if any(e.get("XADIsEncrypted") for e in entries):
@@ -74,6 +131,8 @@ def _entries(path: Path) -> list[dict]:
 def list_files(path: Path) -> list[str]:
     if rar_version(path) == 4:
         return [e["XADFileName"] for e in _entries(path)]
+    if len(volumes(path)) > 1:
+        return [name for name, _, _ in _stream(path)]
     names = _run("bsdtar", "-tf", str(path)).decode(errors="replace").splitlines()
     return [n for n in names if not n.endswith("/")]
 
@@ -142,10 +201,15 @@ def _regular_files(root: Path) -> list[Path]:
 
 def _stream(path: Path):
     """Liefert (Name, Größe, Datei) aus einem RAR5-Archiv in einem Durchgang."""
+    parts = [str(p) for p in volumes(path)]
+    if len(parts) > 1:
+        command = [sys.executable, "-I", str(Path(__file__).with_name("volumes.py")), *parts]
+    else:
+        command = ["bsdtar", "-cf", "-", "--format", "pax", f"@{path}"]
     with tempfile.TemporaryFile() as errors:
         try:
             process = subprocess.Popen(
-                ["bsdtar", "-cf", "-", "--format", "pax", f"@{path}"],
+                command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=errors,

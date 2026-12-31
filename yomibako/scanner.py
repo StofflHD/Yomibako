@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from . import db as database
+from . import rar
 from .archive import (
     ARCHIVE_TYPES,
     Book,
@@ -27,15 +28,13 @@ from .archive import (
     book_title,
     clean_name,
     dumps,
+    file_stem,
     is_image,
     natural_key,
 )
 from .config import Config
-
-# So beginnen in der Datenbank Pfade aus dem lokalen Ordner (Uploads). Im
-# normalen Medienordner werden Namen mit @ übersprungen, es gibt also keine
-# Verwechslung.
-LOCAL = "@lokal/"
+from .probe import Probe
+from .shelves import LOCAL, arrange
 
 log = logging.getLogger("yomibako.scanner")
 
@@ -65,6 +64,7 @@ def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
             log.warning("Ordner nicht lesbar: %s (%s)", directory, exc)
             failed.append(rel)
             return False
+        parts = [e.name for e in entries if rar.is_later_name(e.name)]
         for entry in entries:
             # „@eaDir“ und ähnliche Verwaltungsordner von NAS-Systemen überspringen
             if entry.name.startswith((".", "@", "#recycle")) or entry.name == "__MACOSX":
@@ -77,8 +77,15 @@ def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
                 elif not entry.is_file(follow_symlinks=False):
                     continue
                 elif PurePosixPath(entry.name).suffix.lower() in ARCHIVE_TYPES:
-                    stat = entry.stat()
-                    found[child] = Found(child, "zip", stat.st_size, stat.st_mtime_ns)
+                    path = Path(entry.path)
+                    if rar.is_later_name(entry.name) and rar.is_volume(path):
+                        continue  # gehört zum ersten Teil
+                    stats = [entry.stat()]
+                    if parts and rar.later_volumes(entry.name, parts) and rar.is_volume(path):
+                        names = rar.later_volumes(entry.name, parts)
+                        stats += [path.with_name(n).stat() for n in names]
+                    size, mtime = sum(s.st_size for s in stats), max(s.st_mtime_ns for s in stats)
+                    found[child] = Found(child, "zip", size, mtime)
                     has_books = True
                 elif is_image(entry.name):
                     images += 1
@@ -185,10 +192,7 @@ def scan(
                 "kind": item.kind,
                 "size": item.size,
                 "mtime": item.mtime,
-                "title": book_title(
-                    PurePosixPath(path).stem if item.kind == "zip" else PurePosixPath(path).name,
-                    content["info"],
-                ),
+                "title": book_title(path, item.kind, content["info"]),
                 "info": dumps(content["info"]),
                 "pages": dumps(content["pages"]),
                 "page_count": len(content["pages"]),
@@ -204,7 +208,7 @@ def scan(
                 touched.add(old["series_id"])
                 stats["changed"] += 1
             else:
-                values["added_at"] = time.time()
+                values |= {"added_at": time.time(), "shelf_id": series_id}
                 db.execute(
                     f"INSERT INTO books ({', '.join(values)})"
                     f" VALUES ({', '.join(':' + k for k in values)})",
@@ -218,6 +222,7 @@ def scan(
 
     for series_id in touched:
         refresh_series(db, series_id)
+    arrange(db)
 
     stats["errors"] = db.execute(
         "SELECT count(*) FROM books WHERE error IS NOT NULL AND NOT missing"
@@ -244,14 +249,17 @@ def match_renames(new: list[Found], gone: dict[str, sqlite3.Row]) -> dict[str, s
 
 
 def inspect(path: Path, kind: str) -> dict:
+    info = {}
     try:
+        if kind == "zip" and rar.is_volume(path):
+            info["split"] = True
         with Book(path, kind) as book:
             pages = book.pages()
             if not pages:
                 raise BookError("Keine Bilder gefunden.")
-            return {"pages": pages, "info": book.info(), "error": None}
-    except BookError as exc:
-        return {"pages": [], "info": {}, "error": str(exc)}
+            return {"pages": pages, "info": book.info() | info, "error": None}
+    except (BookError, OSError) as exc:
+        return {"pages": [], "info": info, "error": str(exc)}
 
 
 def ensure_series(db: sqlite3.Connection, path: str, reuse: int | None) -> int:
@@ -282,7 +290,11 @@ def refresh_series(db: sqlite3.Connection, series_id: int) -> None:
     names = {i["series"] for i in infos if "series" in i}
     path = PurePosixPath(series["path"])
     is_file = books[0]["path"] == series["path"] and books[0]["kind"] == "zip"
-    title = names.pop() if len(names) == 1 else clean_name(path.stem if is_file else path.name)
+    title = (
+        names.pop()
+        if len(names) == 1
+        else clean_name(file_stem(path, infos[0]) if is_file else path.name)
+    )
 
     def first(key):
         return next((i[key] for i in infos if key in i), None)
@@ -332,6 +344,10 @@ class ScanWorker:
         self.config = config
         self.status = {"running": False, "finished_at": None, "result": None, "error": None}
         self.local_lock = threading.RLock()
+        # Meldet sich das NAS zurück, gleich nachsehen, was sich geändert hat.
+        self.probe = Probe(config.media_dir, on_return=self.trigger)
+        self._media_scan: threading.Thread | None = None
+        self._media_result: dict | Exception | None = None
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
 
@@ -358,9 +374,30 @@ class ScanWorker:
                 db.close()
 
     def _scan_media(self, retry_broken: bool) -> dict:
+        """Scannt das NAS in einem eigenen Thread und gibt auf, wenn es hängt."""
+        silent = RuntimeError("Der Medienordner antwortet nicht. Ist das NAS an?")
+        if not (self._media_scan and self._media_scan.is_alive()):
+            if self.probe.hanging():
+                raise silent
+            self._media_scan = threading.Thread(
+                target=self._media_run, args=(retry_broken,), name="nas-scan", daemon=True
+            )
+            self._media_scan.start()
+        while self._media_scan.is_alive():
+            self._media_scan.join(1)
+            if self._media_scan.is_alive() and (self._stop.is_set() or self.probe.hanging()):
+                raise silent
+        if isinstance(self._media_result, Exception):
+            raise self._media_result
+        return self._media_result
+
+    def _media_run(self, retry_broken: bool) -> None:
         db = database.connect(self.config.db_path)
         try:
-            return scan(db, self.config.media_dir, retry_broken)
+            self._media_result = scan(db, self.config.media_dir, retry_broken)
+            self.probe.forget()
+        except Exception as exc:
+            self._media_result = exc
         finally:
             db.close()
 

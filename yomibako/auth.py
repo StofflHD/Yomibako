@@ -11,6 +11,8 @@ import time
 MIN_PASSWORD = 8
 MAX_PASSWORD = 256
 _N, _R, _P = 2**14, 8, 5
+# Ein Browser-Profil verfällt nach so langer Pause; länger behalten Browser Cookies nicht.
+GUEST_AGE = 400 * 86400
 
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -79,7 +81,12 @@ def _hash_token(token: str) -> str:
 def create_session(db: sqlite3.Connection, user_id: int, user_agent: str, max_age: float) -> str:
     token, now = secrets.token_urlsafe(32), time.time()
     with db:
-        db.execute("DELETE FROM sessions WHERE last_seen < ?", (now - max_age,))
+        db.execute(
+            "DELETE FROM sessions WHERE last_seen < ?"
+            " AND user_id IN (SELECT id FROM users WHERE guest ="
+            " (SELECT guest FROM users WHERE id = ?))",
+            (now - max_age, user_id),
+        )
         db.execute(
             "INSERT INTO sessions (token_hash, user_id, user_agent, created_at, last_seen)"
             " VALUES (?, ?, ?, ?, ?)",
@@ -88,10 +95,28 @@ def create_session(db: sqlite3.Connection, user_id: int, user_agent: str, max_ag
     return token
 
 
+def create_guest(db: sqlite3.Connection, user_agent: str) -> str:
+    """Legt ein Profil für einen Browser ohne Anmeldung an und liefert sein Token."""
+    now = time.time()
+    with db:
+        db.execute(
+            "DELETE FROM users WHERE guest AND created_at < ?"
+            " AND id NOT IN (SELECT user_id FROM sessions WHERE last_seen >= ?)",
+            (now - GUEST_AGE, now - GUEST_AGE),
+        )
+        user_id = db.execute(
+            "INSERT INTO users (username, password_hash, role, created_at, guest)"
+            " VALUES (?, '', 'reader', ?, 1)",
+            (f"gast:{secrets.token_hex(16)}", now),
+        ).lastrowid
+    return create_session(db, user_id, user_agent, GUEST_AGE)
+
+
 def find_session(db: sqlite3.Connection, token: str, max_age: float) -> sqlite3.Row | None:
     now = time.time()
     row = db.execute(
-        "SELECT s.id AS session_id, s.last_seen, u.id, u.username, u.role"
+        "SELECT s.id AS session_id, s.last_seen, u.id, u.username,"
+        " CASE WHEN u.guest THEN 'guest' ELSE u.role END AS role"
         " FROM sessions s JOIN users u ON u.id = s.user_id"
         " WHERE s.token_hash = ? AND s.last_seen >= ?",
         (_hash_token(token), now - max_age),

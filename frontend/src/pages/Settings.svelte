@@ -8,8 +8,9 @@
   let next = $state('');
   let error = $state('');
   let sessions = $state([]);
+  const guest = app.user.role === 'guest';
   const load = () => api.get('/me/sessions').then((result) => (sessions = result));
-  load();
+  if (!guest) load();
 
   async function changePassword(event) {
     event.preventDefault();
@@ -29,7 +30,7 @@
   }
   async function logout() {
     await api.post('/logout');
-    app.user = null;
+    app.user = await api.get('/me');
     location.hash = '#/';
   }
   function device(agent) {
@@ -43,8 +44,8 @@
 
 <div class="stack page">
   <div class="row spread">
-    <h1>{app.user.username}</h1>
-    <button onclick={logout}>Abmelden</button>
+    <h1>{guest ? 'Einstellungen' : app.user.username}</h1>
+    {#if !guest}<button onclick={logout}>Abmelden</button>{/if}
   </div>
 
   <section class="panel">
@@ -57,6 +58,13 @@
     </label>
   </section>
 
+  {#if guest}
+    <section class="panel stack">
+      <h2>Lesestand</h2>
+      <p>Fortschritt und Lesezeichen gehören zu diesem Browser. Andere sehen sie nicht. Löschst du seine Cookies, sind sie weg.</p>
+      <p class="muted">Für denselben Lesestand auf mehreren Geräten kann dir der Admin ein Konto anlegen. <a href="#/login">Anmelden</a></p>
+    </section>
+  {:else}
   <form class="panel stack" onsubmit={changePassword}>
     <h2>Passwort ändern</h2>
     <input class="hidden" autocomplete="username" value={app.user.username} readonly tabindex="-1" aria-hidden="true" />
@@ -80,6 +88,7 @@
       {/each}
     </ul>
   </section>
+  {/if}
 </div>
 
 <style>

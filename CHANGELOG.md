@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.5.0
+
+**Achtung, neues Verhalten:** Lesen geht jetzt ohne Anmeldung. Wer die Adresse erreicht, kann alle Mangas lesen. Dateien und Verwaltung bleiben geschützt.
+
+- Jeder Browser bekommt automatisch einen eigenen Lesestand mit Lesezeichen. Konten gibt es weiter, etwa für denselben Lesestand auf mehreren Geräten.
+- Anleitung für Reverse Proxys. Die Verwaltung meldet, wenn der Proxy noch nicht eingetragen ist.
+- Dieselbe Serie auf dem NAS und im lokalen Ordner erscheint nur noch einmal, doppelte Bände ebenso
+- Bücher, die gerade nicht erreichbar sind, werden gekennzeichnet
+- Ein hängendes NAS blockiert den Scan nicht mehr. Ist es zurück, wird von allein neu gescannt.
+- Verschwundene Bücher lassen sich in der Verwaltung endgültig entfernen
+- Mehrteilige RAR-Archive (`.part1.rar` und `.r00`)
+- Browser-Tests in der CI
+
 ## 0.4.0
 
 - Neuer Bereich „Dateien“ für lokale Bücher: Ordner anlegen, verschieben, umbenennen, löschen und direkt in Ordner hochladen

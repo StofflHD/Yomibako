@@ -181,7 +181,11 @@ class RarCache:
         for old in [*self.directory.glob("tmp-*"), *self.directory.glob("neu-*")]:
             shutil.rmtree(old, ignore_errors=True)
         # Bilder sind schon komprimiert: Die Archivgröße ist eine gute Schätzung.
-        self._make_room(path.stat().st_size)
+        try:
+            needed = sum(p.stat().st_size for p in rar.volumes(path))
+        except (rar.RarError, OSError) as exc:
+            raise BookError(str(exc)) from exc
+        self._make_room(needed)
         partial = target.with_name(f"neu-{target.name}")
         try:
             count = rar.extract(path, partial, is_image, page_key, self.limit)
@@ -255,7 +259,14 @@ def parse_info(raw: bytes) -> dict:
     return info
 
 
-def book_title(stem: str, info: dict) -> str:
+def file_stem(path: PurePosixPath, info: dict) -> str:
+    """Dateiname ohne Endung, bei mehrteiligen Archiven auch ohne „.part1“."""
+    return re.sub(r"\.part\d+$", "", path.stem, flags=re.I) if info.get("split") else path.stem
+
+
+def book_title(path: str, kind: str, info: dict) -> str:
+    pure = PurePosixPath(path)
+    stem = file_stem(pure, info) if kind == "zip" else pure.name
     parts = []
     if "volume" in info:
         parts.append(f"Band {info['volume']}")

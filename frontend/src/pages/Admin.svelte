@@ -23,6 +23,13 @@
     await api.post('/admin/scan');
     await loadScan();
   }
+  async function purge() {
+    const ids = scan.missing.map((book) => book.id);
+    const what = ids.length === 1 ? 'einen Eintrag' : `${ids.length} Einträge`;
+    if (!confirm(`${what[0].toUpperCase()}${what.slice(1)} endgültig entfernen? Lesefortschritt und Lesezeichen dieser Bücher gehen bei allen verloren.`)) return;
+    await api.post('/admin/missing/delete', { ids });
+    await loadScan();
+  }
   async function add(event) {
     event.preventDefault();
     error = '';
@@ -66,7 +73,8 @@
         <button onclick={startScan} disabled={scan.running}>{scan.running ? 'Scan läuft …' : 'Jetzt scannen'}</button>
       </div>
       <p>Medienordner: <code>{scan.media_dir}</code><br />Lokaler Ordner: <code>{scan.upload_dir}</code> (<a href="#/files">Dateien verwalten</a>)</p>
-      {#if scan.error}<p class="error" role="alert">{scan.error}</p>{/if}
+      {#if scan.error}<p class="error" role="alert">{scan.error}</p>
+      {:else if !scan.media_online}<p class="error">Der Medienordner ist gerade leer oder nicht erreichbar.</p>{/if}
       {#if scan.result && scan.finished_at}
         <p class="muted">
           Letzter Scan: {date(scan.finished_at)}. {scan.result.total} Bücher gefunden,
@@ -85,12 +93,29 @@
           <ul class="list">{#each scan.broken as book (book.path)}<li><code>{book.path}</code><p class="muted">{book.error}</p></li>{/each}</ul>
         </div>
       {/if}
+      {#if scan.missing.length}
+        <details>
+          <summary>{scan.missing.length === 1 ? 'Ein verschwundenes Buch' : `${scan.missing.length} verschwundene Bücher`}</summary>
+          <p class="muted">Diese Dateien gibt es nicht mehr. Der Lesestand bleibt gespeichert, falls sie zurückkommen. Sind sie endgültig weg, kannst du hier aufräumen.</p>
+          <ul class="list missing">{#each scan.missing as book (book.id)}<li><code>{book.path}</code></li>{/each}</ul>
+          <button class="danger" onclick={purge}>Einträge entfernen</button>
+        </details>
+      {/if}
       <p class="muted">Yomibako {scan.version}</p>
     </section>
+
+    {#if scan.untrusted_proxy}
+      <section class="panel stack">
+        <h2>Reverse Proxy eintragen</h2>
+        <p>Du greifst über den Proxy {scan.untrusted_proxy} zu, aber Yomibako vertraut ihm noch nicht. Führe im Container aus:</p>
+        <code class="command">sed -i 's/^YOMIBAKO_TRUSTED_PROXIES=.*/YOMIBAKO_TRUSTED_PROXIES={scan.untrusted_proxy}/' /etc/yomibako.env && systemctl restart yomibako</code>
+      </section>
+    {/if}
   {/if}
 
   <section class="panel">
     <h2>Benutzer</h2>
+    <p class="muted">Lesen geht ohne Konto. Eins brauchst du für die Verwaltung oder für denselben Lesestand auf mehreren Geräten.</p>
     <ul class="list">
       {#each users as user (user.id)}
         <li class="row spread">
@@ -130,4 +155,8 @@
 <style>
   .page { max-width: 760px; }
   code { overflow-wrap: anywhere; }
+  .command { padding: 12px; border-radius: 6px; background: var(--paper); user-select: all; }
+  summary { cursor: pointer; font-weight: 600; }
+  details[open] > * + * { margin-top: 12px; }
+  .missing { max-height: 40vh; overflow: auto; }
 </style>

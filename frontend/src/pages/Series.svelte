@@ -51,16 +51,19 @@
         {/if}
         <button onclick={markAll}>{allRead ? 'Fortschritt zurücksetzen' : 'Alles als gelesen markieren'}</button>
       </div>
+      {#if !series.books.every((b) => b.available)}
+        <p class="away">Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.</p>
+      {/if}
       <ul class="list">
         {#each series.books as book (book.id)}
           <li>
             {#if book.error}
               <div class="book"><strong>{book.title}</strong><span class="error">Nicht lesbar. {book.error}</span></div>
             {:else}
-              <a class={['book', { completed: book.completed }]} href="#/read/{book.id}">
+              <a class={['book', { completed: book.completed, faded: !book.available }]} href="#/read/{book.id}">
                 <strong>{book.title}</strong>
                 <span class="muted">
-                  {#if book.completed}Gelesen, {book.page_count} Seiten
+                  {#if !book.available}Nicht erreichbar{:else if book.completed}Gelesen, {book.page_count} Seiten
                   {:else if book.read_at}Seite {book.page + 1} von {book.page_count}
                   {:else}{book.page_count} Seiten{/if}
                 </span>
@@ -83,6 +86,8 @@
   li { display: flex; align-items: center; gap: 12px; }
   .book { flex: 1; min-width: 0; display: grid; text-decoration: none; }
   a.book:hover strong { color: var(--accent); }
+  .away { padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); }
+  .faded { opacity: 0.55; }
   .completed strong { font-weight: 500; color: var(--muted); }
   li button { text-align: right; }
   @media (max-width: 700px) {

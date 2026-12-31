@@ -17,7 +17,15 @@ function write(...args) {
   return promise;
 }
 
-async function request(method, path, body, options = {}) {
+// Lesen geht ohne Profil. Erst wenn es etwas zu merken gibt, legt der Server
+// eins für diesen Browser an; gleichzeitige Änderungen teilen sich die Anfrage.
+let profile = null;
+function openProfile() {
+  profile ??= fetch('/api/profile', { method: 'POST', headers: { 'X-Yomibako': '1' } }).finally(() => (profile = null));
+  return profile;
+}
+
+async function request(method, path, body, options = {}, retry = true) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
@@ -29,7 +37,14 @@ async function request(method, path, body, options = {}) {
   } catch {
     throw new Error('Der Server ist nicht erreichbar.');
   }
-  if (response.status === 401 && path !== '/login') app.user = null;
+  if (response.status === 401 && path !== '/login') {
+    if (/^\/(admin|me|logout)/.test(path)) {
+      app.user = { id: 0, username: '', role: 'guest' }; // Anmeldung abgelaufen
+    } else if (retry) {
+      await openProfile().catch(() => {});
+      return request(method, path, body, options, false);
+    }
+  }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {

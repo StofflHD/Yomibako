@@ -12,7 +12,9 @@ import sqlite3
 from pathlib import Path, PurePosixPath
 
 from .archive import ARCHIVE_TYPES, book_title, natural_key
-from .scanner import LOCAL, ensure_series, is_local, refresh_series, series_path
+from .rar import PART, is_later_name, is_volume, later_volumes
+from .scanner import ensure_series, is_local, refresh_series, series_path
+from .shelves import LOCAL, arrange
 
 
 class FileError(Exception):
@@ -69,21 +71,40 @@ def local_books(db: sqlite3.Connection, visible: bool = True) -> dict[str, sqlit
     return {r["path"].removeprefix(LOCAL): r for r in rows if is_local(r["path"])}
 
 
+def later_parts(full: Path) -> list[str]:
+    """Namen der übrigen Teile, wenn full der erste Teil eines Archivs ist."""
+    if full.suffix.lower() not in (".rar", ".cbr") or is_later_name(full.name):
+        return []
+    names = later_volumes(full.name, os.listdir(full.parent)) if full.is_file() else []
+    return names if names and is_volume(full) else []
+
+
+def with_parts(root: Path, path: str) -> list[str]:
+    folder = path.rpartition("/")[0]
+    return [path, *(join(folder, name) for name in later_parts(resolve(root, path)))]
+
+
 def listing(db: sqlite3.Connection, root: Path, folder: str) -> list[dict]:
     directory = resolve(root, folder)
     if not directory.is_dir():
         raise FileError(400, "Das ist kein Ordner.")
     books = local_books(db)
+    items = {i.name: i for i in os.scandir(directory) if not i.is_symlink()}
+    # Mehrteilige Archive erscheinen als eine Datei.
+    split = any(is_later_name(name) for name in items)
+    parts = {n: later_parts(directory / n) if split else [] for n in items}
+    later = {part for names in parts.values() for part in names}
     entries = []
-    for item in os.scandir(directory):
-        if hidden(item.name) or item.is_symlink():
+    for item in items.values():
+        if hidden(item.name) or item.name in later:
             continue
         path = join(folder, item.name)
         entry = {"name": item.name, "path": path}
         if book := books.get(path):
-            entry |= {"type": "book", "size": item.stat().st_size if item.is_file() else None}
-            entry |= {k: book[k] for k in ("title", "series_id", "page_count", "error")}
-            entry["book_id"] = book["id"]
+            entry |= {"type": "book", "size": book["size"] if book["kind"] == "zip" else None}
+            entry |= {k: book[k] for k in ("title", "page_count", "error")}
+            entry |= {"book_id": book["id"], "series_id": book["shelf_id"]}
+            entry["parts"] = 1 + len(parts[item.name])
         elif item.is_dir():
             count = sum(inside(p, path) for p in books)
             entry |= {"type": "folder", "count": count, "size": None}
@@ -125,12 +146,22 @@ def rename(db: sqlite3.Connection, root: Path, path: str, name: str) -> str:
     if not path:
         raise FileError(400, "Dieser Ordner lässt sich nicht umbenennen.")
     source, name = resolve(root, path), check_name(name)
-    suffix = source.suffix
+    folder, suffix = path.rpartition("/")[0], source.suffix
+    if len(paths := with_parts(root, path)) > 1:
+        # Alle Teile behalten ihre Nummer, nur der gemeinsame Namensanfang ändert sich.
+        old = PART.fullmatch(source.name)
+        base = old[1] if old else source.stem
+        typed = PART.fullmatch(name)
+        new = check_name(typed[1] if typed else name.removesuffix(suffix))
+        targets = [join(folder, new + p.rpartition("/")[2][len(base) :]) for p in paths]
+        if new != base:
+            relocate(db, root, list(zip(paths, targets, strict=True)))
+        return targets[0]
     if source.is_file() and suffix.lower() in ARCHIVE_TYPES:
         # Eine vergessene Endung würde das Buch unsichtbar machen.
         if PurePosixPath(name).suffix.lower() not in ARCHIVE_TYPES:
             name = check_name(name + suffix)
-    target = join(path.rpartition("/")[0], name)
+    target = join(folder, name)
     if target != path:
         relocate(db, root, [(path, target)])
     return target
@@ -143,12 +174,12 @@ def move(db: sqlite3.Connection, root: Path, paths: list[str], folder: str) -> N
     for path in dict.fromkeys(paths):
         if not path:
             raise FileError(400, "Dieser Ordner lässt sich nicht verschieben.")
-        resolve(root, path)
         if inside(folder, path):
             raise FileError(400, "Ein Ordner lässt sich nicht in sich selbst verschieben.")
-        target = join(folder, path.rpartition("/")[2])
-        if target != path:
-            moves.append((path, target))
+        for part in with_parts(root, path):
+            target = join(folder, part.rpartition("/")[2])
+            if target != part:
+                moves.append((part, target))
     relocate(db, root, moves)
 
 
@@ -166,6 +197,7 @@ def relocate(db: sqlite3.Connection, root: Path, moves: list[tuple[str, str]]) -
         touched = move_records(db, LOCAL + source, LOCAL + target)
         for series_id in touched:
             refresh_series(db, series_id)
+    arrange(db)
 
 
 def move_records(db: sqlite3.Connection, source: str, target: str) -> set[int]:
@@ -196,7 +228,6 @@ def move_records(db: sqlite3.Connection, source: str, target: str) -> set[int]:
             if not inside(row["path"], source):
                 continue
             path = moved(row["path"])
-            pure = PurePosixPath(path)
             series = db.execute(
                 "SELECT id, path FROM series WHERE id = ?", (row["series_id"],)
             ).fetchone()
@@ -208,9 +239,7 @@ def move_records(db: sqlite3.Connection, source: str, target: str) -> set[int]:
                 if series["path"] == wanted
                 else ensure_series(db, wanted, series["id"] if own else None)
             )
-            title = book_title(
-                pure.stem if row["kind"] == "zip" else pure.name, json.loads(row["info"])
-            )
+            title = book_title(path, row["kind"], json.loads(row["info"]))
             db.execute(
                 "UPDATE books SET path = ?, series_id = ?, title = ? WHERE id = ?",
                 (path, series_id, title, row["id"]),
@@ -230,7 +259,7 @@ def has_books(db: sqlite3.Connection, series_id: int) -> bool:
 def delete(root: Path, paths: list[str]) -> None:
     if not all(paths):
         raise FileError(400, "Dieser Ordner lässt sich nicht löschen.")
-    for full in [resolve(root, path) for path in dict.fromkeys(paths)]:
+    for full in [resolve(root, p) for path in dict.fromkeys(paths) for p in with_parts(root, path)]:
         if full.is_dir():
             shutil.rmtree(full)
         else:

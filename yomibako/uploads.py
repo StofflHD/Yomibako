@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 
 from .archive import ARCHIVE_TYPES
 from .files import FileError, check_name, join
+from .rar import OLD_PART, is_volume
 from .scanner import inspect
 
 # Bleibt immer frei, damit Datenbank und System weiterlaufen.
@@ -22,7 +23,8 @@ class Upload:
 
     def __init__(self, directory: Path, name: str, folder: str, size: int):
         name = check_name(name, "Der Dateiname")
-        if PurePosixPath(name).suffix.lower() not in ARCHIVE_TYPES:
+        self.old_part = bool(OLD_PART.fullmatch(name))
+        if PurePosixPath(name).suffix.lower() not in ARCHIVE_TYPES and not self.old_part:
             raise FileError(400, "Nur CBZ, CBR, ZIP und RAR lassen sich hochladen.")
         self.directory = directory
         parts = folder.split("/") if folder else []
@@ -52,9 +54,13 @@ class Upload:
     def finish(self) -> None:
         """Prüft das Archiv und verschiebt es an seinen Platz."""
         self.file.close()
-        error = inspect(self.temp, "zip")["error"]
-        if error:
-            raise FileError(422, error)
+        # Einzelne Teile lassen sich erst prüfen, wenn alle da sind. Das macht der Scan.
+        if not is_volume(self.temp):
+            error = inspect(self.temp, "zip")["error"]
+            if self.old_part:
+                error = "Das ist kein Teil eines RAR-Archivs."
+            if error:
+                raise FileError(422, error)
         self._check_target()
         target = self.directory / self.path
         try:

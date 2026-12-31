@@ -5,6 +5,7 @@ __pycache__/
 /build/
 /dist/
 node_modules/
+/frontend/test-results/
 # Niemals Nutzdaten oder Mangas einchecken
 /data/
 /media/
@@ -15,4 +16,4 @@ node_modules/
 *.cbz
 *.cbr
 *.rar
-!/tests/data/*.rar
+!/tests/data/**/*.rar

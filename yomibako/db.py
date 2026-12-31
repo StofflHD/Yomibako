@@ -80,6 +80,13 @@ MIGRATIONS = [
         PRIMARY KEY (user_id, series_id)
     ) WITHOUT ROWID;
     """,
+    """
+    ALTER TABLE users ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE books ADD COLUMN shelf_id INTEGER;
+    ALTER TABLE books ADD COLUMN hidden_by INTEGER;
+    UPDATE books SET shelf_id = series_id;
+    CREATE INDEX books_shelf ON books(shelf_id, position);
+    """,
 ]
 
 

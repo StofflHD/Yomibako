@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Startet Yomibako mit frischen Beispielbüchern für die Browser-Tests.
+# Läuft im Python, das PYTHON nennt (Vorgabe: python3 mit installiertem Yomibako).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+python=${PYTHON:-python3}
+dir=$(mktemp -d)
+trap 'kill "${server:-}" 2>/dev/null || true; rm -rf "$dir"' EXIT
+trap 'exit 0' TERM INT
+export YOMIBAKO_MEDIA_DIR=$dir/media YOMIBAKO_DATA_DIR=$dir/data
+export YOMIBAKO_HOST=127.0.0.1 YOMIBAKO_PORT=$1
+"$python" scripts/demo_library.py "$dir/media"
+mkdir -p "$dir/data/uploads/Papierkraniche"
+# Dieselbe Serie lokal: ein Band doppelt, einer nur hier.
+cp "$dir/media/Papierkraniche/Papierkraniche v01.cbz" "$dir/data/uploads/Papierkraniche/"
+mv "$dir/media/Papierkraniche/Papierkraniche v04.cbz" "$dir/data/uploads/Papierkraniche/"
+cp "$dir/media/Webtoon/Kapitel 1.cbz" "$dir/data/uploads/Solo.cbz"
+echo "geheim-123" | "$python" -m yomibako user-add --admin --stdin chef
+"$python" -m yomibako serve &
+server=$!
+wait "$server"

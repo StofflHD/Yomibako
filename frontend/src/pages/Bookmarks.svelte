@@ -26,7 +26,7 @@
             <img src={pageUrl({ id: mark.book_id, version: mark.version }, mark.page)} alt="" loading="lazy" width="72" height="104" />
             <span>
               <strong>{mark.series_title}</strong>
-              <span class="muted">{mark.title}, Seite {mark.page + 1}</span>
+              <span class="muted">{mark.title}, Seite {mark.page + 1}{mark.available ? '' : ' (nicht erreichbar)'}</span>
               {#if mark.note}<span>{mark.note}</span>{/if}
             </span>
           </a>

@@ -11,13 +11,15 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 ## Funktionen
 
 - **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Die Wahl gilt pro Serie und Benutzer.
-- **Mehrere Benutzer:** eigene Konten mit Lesefortschritt und Lesezeichen samt Notizen. Der Admin legt sie an, eine offene Registrierung gibt es nicht.
-- **Weiterlesen:** auf jedem Gerät an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter.
+- **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Nur Dateien und Verwaltung sind mit Passwort geschützt.
+- **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
+- **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
+- **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
-Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. PDF geht noch nicht.
+Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch. PDF geht noch nicht.
 
 CBR-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). Archive mit Passwort gehen nicht.
 
@@ -44,7 +46,7 @@ Auf dem Proxmox-Host als root:
 bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh)
 ```
 
-Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup legt einen kleinen Debian-Container an (1 CPU, 512 MB RAM, 4 GB), bindet deinen Manga-Ordner nur lesend ein, richtet die Anmeldung ein und zeigt am Ende die Adresse.
+Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup legt einen kleinen Debian-Container an (1 CPU, 512 MB RAM, 4 GB), bindet deinen Manga-Ordner nur lesend ein, richtet die Anmeldung für die Verwaltung ein und zeigt am Ende die Adresse.
 
 | Option | Wirkung |
 |---|---|
@@ -93,8 +95,6 @@ Unter **Dateien** lassen sich CBZ, CBR, ZIP und RAR hochladen und wie in einem D
 pct resize 120 rootfs +10G
 ```
 
-Hinter einem Reverse Proxy muss dieser große Dateien durchlassen, bei nginx zum Beispiel mit `client_max_body_size 0;`.
-
 ### Einstellungen
 
 Alle Einstellungen stehen kommentiert in `/etc/yomibako.env`. Danach neu starten:
@@ -125,9 +125,11 @@ git clone https://github.com/StofflHD/Yomibako.git /opt/yomibako-src && /opt/yom
 yomibako user-password admin
 ```
 
-### Zugriff von außen
+### Reverse Proxy
 
-Yomibako spricht nur HTTP. Stelle es nicht direkt ins Internet, sondern nutze ein VPN oder einen Reverse Proxy mit HTTPS. Trage die IP-Adresse des Proxys bei `YOMIBAKO_TRUSTED_PROXIES` ein, damit Cookies als sicher markiert werden und die Login-Bremse die echten Adressen sieht.
+Die [Anleitung](docs/reverse-proxy.md) zeigt Schritt für Schritt Nginx Proxy Manager, nginx, Caddy und Traefik.
+
+Lesen geht ohne Anmeldung. Stelle Yomibako deshalb nicht ungeschützt ins Internet, sondern nutze es im Heimnetz oder per VPN, oder schalte im Proxy eine Anmeldung davor.
 
 ## Tastatur
 
@@ -166,6 +168,12 @@ Tests:
 
 ```bash
 .venv/bin/pytest -n auto
+```
+
+Browser-Tests (starten selbst einen Server mit Beispielbüchern):
+
+```bash
+cd frontend && npx playwright install chromium && PYTHON=$PWD/../.venv/bin/python npm run e2e
 ```
 
 Der fertige Frontend-Build in `yomibako/static` ist eingecheckt, damit der LXC kein Node braucht. Nach Änderungen am Frontend `npm run build` ausführen und mit einchecken.
