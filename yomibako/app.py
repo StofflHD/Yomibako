@@ -29,6 +29,7 @@ from .files import FileError
 from .probe import OPEN_WAIT
 from .scanner import ScanWorker, is_local, real_path
 from .shelves import LOCAL, VISIBLE, fresh, purge
+from .translator import FILES, TranslatorError, model_file
 from .uploads import Upload, free_space, remove_leftovers
 
 COOKIE = "yomibako_session"
@@ -38,7 +39,8 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")  # fehlt Python
 STATIC_DIR = Path(__file__).parent / "static"
 IMMUTABLE = "private, max-age=31536000, immutable"
 CSP = (
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:;"
+    " style-src 'self' 'unsafe-inline';"
     " object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
@@ -396,7 +398,8 @@ def home(user: Viewer, db: Db, online: Online):
 def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     row = db.execute(
         "SELECT s.id, s.title, coalesce(nullif(m.writer, ''), s.writer) AS writer,"
-        " coalesce(nullif(m.summary, ''), s.summary) AS summary, m.anilist_id, m.info,"
+        " coalesce(nullif(m.summary, ''), s.summary) AS summary, m.summary_de,"
+        " m.anilist_id, m.info,"
         " CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art"
         " FROM series s LEFT JOIN metadata m ON m.series_id = s.id WHERE s.id = ?",
         (series_id,),
@@ -883,6 +886,31 @@ def switch_metadata(body: Switch, admin: Admin, db: Db):
     anilist.enable(db, body.enabled)
 
 
+@api.get("/admin/metadata/untranslated")
+def list_untranslated(admin: Admin, db: Db):
+    return anilist.untranslated(db) if anilist.enabled(db) else []
+
+
+@api.get("/admin/translator/{name}")
+def translator_file(name: str, request: Request, admin: Admin):
+    if name not in FILES:
+        raise HTTPException(404, "Unbekannte Adresse.")
+    path = model_file(request.app.state.config.translator_dir, name)
+    # Rund 35 MB: Der Browser soll sie behalten, ein neues Modell aber bemerken.
+    headers = {"Cache-Control": "private, no-cache"}
+    return FileResponse(path, media_type="application/octet-stream", headers=headers)
+
+
+class Translation(BaseModel):
+    anilist_id: int
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+@api.put("/admin/metadata/{series_id}/translation", status_code=204)
+def save_translation(series_id: int, body: Translation, admin: Admin, db: Db):
+    anilist.store_translation(db, series_id, body.anilist_id, body.text)
+
+
 @api.get("/admin/metadata/{series_id}/search")
 def search_metadata(series_id: int, q: str, request: Request, admin: Admin, db: Db):
     check_series(db, series_id)
@@ -1213,6 +1241,10 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.exception_handler(AniListError)
     async def anilist_error(request: Request, exc: AniListError):
         return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(TranslatorError)
+    async def translator_error(request: Request, exc: TranslatorError):
+        return JSONResponse({"detail": str(exc)}, 502)
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError):

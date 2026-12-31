@@ -45,6 +45,8 @@ GENRES = {
     "Psychological": "Psychologisch",
     "Romance": "Romantik",
     "Sci-Fi": "Science-Fiction",
+    "Slice of Life": "Alltag",
+    "Sports": "Sport",
     "Supernatural": "Übernatürlich",
 }
 
@@ -224,6 +226,23 @@ def open_series(db: sqlite3.Connection) -> list[dict]:
         " ORDER BY s.sort_key"
     )
     return [dict(r) for r in rows]
+
+
+def untranslated(db: sqlite3.Connection) -> list[dict]:
+    rows = db.execute(
+        "SELECT series_id, anilist_id, summary FROM metadata"
+        " WHERE summary != '' AND summary_de = '' ORDER BY series_id"
+    )
+    return [dict(r) for r in rows]
+
+
+def store_translation(db: sqlite3.Connection, series_id: int, anilist_id: int, text: str) -> None:
+    """Gilt nur, wenn die Serie inzwischen nicht anders zugeordnet wurde."""
+    with db:
+        db.execute(
+            "UPDATE metadata SET summary_de = ? WHERE series_id = ? AND anilist_id = ?",
+            (text, series_id, anilist_id),
+        )
 
 
 def searchable(db: sqlite3.Connection, series_id: int) -> bool:

@@ -64,7 +64,7 @@
   "Metadaten": "Metadata",
   "Metadaten von AniList": "Metadata from AniList",
   "AniList verwenden": "Use AniList",
-  "Holt Beschreibung, Autor, Genres und Cover. Beim Suchen erfährt AniList den Titel der Serie, sonst nichts. Gesucht wird nur, wenn du es anstößt; Serien in geschützten Ordnern sind ausgenommen. Die Beschreibungen sind meist englisch.": "Fetches description, author, genres and cover. When searching, AniList learns the title of the series and nothing else. Searches only happen when you start them; series in protected folders are excluded. Descriptions are mostly in English.",
+  "Holt Beschreibung, Autor, Genres und Cover. Beim Suchen erfährt AniList den Titel der Serie, sonst nichts. Gesucht wird nur, wenn du es anstößt; Serien in geschützten Ordnern sind ausgenommen. Die englischen Beschreibungen übersetzt dein Browser ins Deutsche.": "Fetches description, author, genres and cover. When searching, AniList learns the title of the series and nothing else. Searches only happen when you start them; series in protected folders are excluded. If Yomibako is set to German, your browser translates the descriptions.",
   "Eine Serie zuordnen": "Match one series",
   "{0} Serien zuordnen": "Match {0} series",
   "Alle Serien sind bearbeitet.": "All series are done.",
@@ -318,5 +318,10 @@
   "Neues Passwort (mindestens 8 Zeichen)": "New password (at least 8 characters)",
   "Angemeldete Geräte": "Signed-in devices",
   "Dieses Gerät": "This device",
-  "Sprache": "Language"
+  "Sprache": "Language",
+  "Beschreibungen werden übersetzt, noch {0} …": "Translating descriptions, {0} left …",
+  "Die Beschreibungen ließen sich nicht übersetzen: {0}": "The descriptions could not be translated: {0}",
+  "Automatisch übersetzt.": "Translated automatically.",
+  "Übersetzung anzeigen": "Show translation",
+  "Original anzeigen": "Show original"
 }

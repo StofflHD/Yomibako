@@ -101,5 +101,10 @@
   "Dieser Ordner ist nicht erlaubt.": "This folder is not allowed.",
   "Diese Datei gibt es schon.": "This file already exists.",
   "Der Platz im Container ist voll.": "The container is out of space.",
-  "Eine Datei heißt schon wie dieser Ordner.": "A file already has the same name as this folder."
+  "Eine Datei heißt schon wie dieser Ordner.": "A file already has the same name as this folder.",
+  "Das Sprachmodell lässt sich nicht herunterladen.": "The language model cannot be downloaded.",
+  "Das heruntergeladene Sprachmodell ist beschädigt.": "The downloaded language model is damaged.",
+  "Das Sprachmodell lässt sich nicht speichern.": "The language model cannot be saved.",
+  "Alltag": "Slice of Life",
+  "Sport": "Sports"
 }

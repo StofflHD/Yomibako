@@ -202,7 +202,12 @@ test('Zugriff einschränken und Lesestand übernehmen', async ({ page, browser, 
   await other.close();
 });
 
-test('Metadaten von AniList übernehmen', async ({ page }) => {
+test('Metadaten von AniList übernehmen', async ({ page, context }) => {
+  // Statt des echten Sprachmodells, das 25 MB groß ist
+  await context.route(/translator\.worker/, (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'onmessage = ({ data }) => postMessage({ id: data.id, texts: data.texts.map((text) => "Deutsch: " + text) })',
+  }));
   await login(page, '/#/admin');
   const panel = page.getByRole('region', { name: 'Metadaten' });
   await panel.getByLabel('AniList verwenden').check();
@@ -219,6 +224,9 @@ test('Metadaten von AniList übernehmen', async ({ page }) => {
 
   await page.goto('/#/library');
   await page.getByRole('link', { name: 'Glasstadt' }).click();
+  await expect(page.getByText('Deutsch: Kursiv & mehr.')).toBeVisible();
+  await page.getByRole('button', { name: 'Original anzeigen' }).click();
+  await expect(page.getByText('Deutsch: Kursiv & mehr.')).toHaveCount(0);
   await expect(page.getByText('Kursiv & mehr.')).toBeVisible();
   await expect(page.getByText('Komödie, Drama, Abgeschlossen, insgesamt 7 Bände')).toBeVisible();
   await expect(page.locator('img.cover')).toHaveAttribute('src', /series/);

@@ -118,6 +118,8 @@ Browser erlauben beides nur über HTTPS, also über einen [Reverse Proxy](docs/r
 
 Unter **Verwaltung → Metadaten von AniList** einschalten, dann die Serien nacheinander zuordnen oder auf der Seite einer Serie auf **Metadaten** tippen. Yomibako sucht nur, wenn du es anstößt, und übernimmt nur, was du bestätigst. Übertragen wird allein der Suchbegriff. Serien in geschützten Ordnern sind ausgenommen. Deine Dateien und Ordnernamen bleiben unverändert, die Daten liegen in der Datenbank. Der Container braucht dafür Internetzugang.
 
+Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
+
 ### Sichern
 
 Yomibako sichert Lesestände, Lesezeichen und Konten jeden Tag selbst und behält 14 Tage. Unter **Verwaltung → Sicherung** kannst du Sicherungen herunterladen, von Hand anlegen und wiederherstellen, auch in einem frisch installierten Container. Hochgeladene Bücher sind nicht enthalten.
@@ -221,4 +223,4 @@ Offene Punkte und Ideen stehen in [ROADMAP.md](ROADMAP.md).
 
 ## Lizenz
 
-[MIT](LICENSE). Im Repository liegen keine Mangas; die Bilder in den Screenshots erzeugt `scripts/demo_library.py`.
+[MIT](LICENSE). Für die Übersetzung enthält Yomibako unverändert [Bergamot Translator](https://github.com/browsermt/bergamot-translator) 0.4.9 unter der [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Im Repository liegen keine Mangas; die Bilder in den Screenshots erzeugt `scripts/demo_library.py`.

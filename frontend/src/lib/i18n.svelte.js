@@ -10,18 +10,20 @@ export function getLanguage() {
   return choice === 'de' || choice === 'en' ? choice : 'auto';
 }
 
-let language = $state(resolve(getLanguage()));
-document.documentElement.lang = language;
+let current = $state(resolve(getLanguage()));
+document.documentElement.lang = current;
 
 export function setLanguage(choice) {
   localStorage.setItem(KEY, choice);
-  language = resolve(choice);
-  document.documentElement.lang = language;
+  current = resolve(choice);
+  document.documentElement.lang = current;
 }
 
+export const language = () => current;
+
 /** Text der Oberfläche */
-export const t = (text, ...values) => translate(language, text, values);
+export const t = (text, ...values) => translate(current, text, values);
 /** Meldung, Genre oder Status vom Server */
-export const tr = (text) => translateMessage(language, text);
+export const tr = (text) => translateMessage(current, text);
 /** Für Datum und Zahlen */
-export const locale = () => (language === 'de' ? 'de-DE' : /^en\b/i.test(own) ? own : 'en-GB');
+export const locale = () => (current === 'de' ? 'de-DE' : /^en\b/i.test(own) ? own : 'en-GB');

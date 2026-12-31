@@ -1,8 +1,9 @@
 <script>
   // Sucht eine Serie bei AniList und übernimmt den bestätigten Treffer.
-  import { t, tr } from './i18n.svelte.js';
-  import { untrack } from 'svelte';
+  import { language, t, tr } from './i18n.svelte.js';
+  import { onDestroy, untrack } from 'svelte';
   import { api } from './api.js';
+  import { toGerman, translateMissing } from './translator.svelte.js';
   let { series, matched = false, onchange } = $props();
 
   // Zusätze wie „(Deluxe Edition)“ stören die Suche.
@@ -25,9 +26,23 @@
   const search = () => run(async () => {
     results = null;
     results = await api.get(`/admin/metadata/${series.id}/search?q=${encodeURIComponent(q)}`);
+    if (language() === 'de') preview(results);
   });
+  // Nach und nach; bis dahin steht der englische Text da.
+  async function preview(list) {
+    for (const media of list) {
+      if (results !== list) return;
+      try {
+        if (media.summary) media.summary = await toGerman(media.summary);
+      } catch {
+        return; // den Grund nennt die Verwaltung
+      }
+    }
+  }
+  onDestroy(() => (results = null));
   const choose = (id) => run(async () => {
     await api.put(`/admin/metadata/${series.id}`, { anilist_id: id, cover });
+    translateMissing();
     await onchange(id);
   });
   const remove = () => run(async () => {

@@ -126,6 +126,12 @@ MIGRATIONS = [
     ALTER TABLE progress ADD COLUMN started_at REAL NOT NULL DEFAULT 0;
     UPDATE progress SET started_at = updated_at;
     """,
+    """
+    -- Deutsche Fassung der Beschreibung, maschinell übersetzt
+    ALTER TABLE metadata ADD COLUMN summary_de TEXT NOT NULL DEFAULT '';
+    UPDATE metadata SET info =
+        replace(replace(info, '"Sports"', '"Sport"'), '"Slice of Life"', '"Alltag"');
+    """,
 ]
 
 

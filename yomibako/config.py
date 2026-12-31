@@ -48,6 +48,10 @@ class Config:
         return self.data_dir / "yomibako.db"
 
     @property
+    def translator_dir(self) -> Path:
+        return self.data_dir / "translator"
+
+    @property
     def cover_dir(self) -> Path:
         return self.data_dir / "covers"
 

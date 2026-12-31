@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.16.0
+
+- Beschreibungen von AniList erscheinen auf Deutsch, wenn Yomibako auf Deutsch steht. Übersetzt wird im Browser des Admins, das Original bleibt abrufbar.
+
 ## 0.15.0
 
 - Yomibako auf Englisch. Die Sprache lässt sich unter „Konto“ oder „Einstellungen“ wählen, sonst gilt die des Browsers.

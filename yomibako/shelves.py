@@ -69,8 +69,8 @@ def arrange(db: sqlite3.Connection) -> None:
                 )
                 db.execute(
                     "INSERT OR IGNORE INTO metadata"
-                    " (series_id, anilist_id, summary, writer, info, search, cover_url)"
-                    " SELECT ?, anilist_id, summary, writer, info, search, cover_url"
+                    " (series_id, anilist_id, summary, writer, info, search, cover_url, summary_de)"
+                    " SELECT ?, anilist_id, summary, writer, info, search, cover_url, summary_de"
                     " FROM metadata WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )

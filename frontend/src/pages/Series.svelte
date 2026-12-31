@@ -1,6 +1,7 @@
 <script>
-  import { t, tr } from '../lib/i18n.svelte.js';
+  import { language, t, tr } from '../lib/i18n.svelte.js';
   import { api, coverUrl, seriesCoverUrl } from '../lib/api.js';
+  import { translateMissing } from '../lib/translator.svelte.js';
   import Match from '../lib/Match.svelte';
   import { isSaved, offline, removeBooks, saveBook } from '../lib/offline.svelte.js';
   import { app, toast } from '../lib/state.svelte.js';
@@ -11,9 +12,17 @@
 
   const load = () => api.get(`/series/${id}`).then((r) => (series = r), (e) => (error = e.message));
   load();
+  async function translate() {
+    await translateMissing();
+    if (series?.summary && !series.summary_de) await load();
+  }
   let metadata = $state(false); // AniList eingeschaltet, nur für Admins
-  if (app.user.role === 'admin') api.get('/admin/metadata').then((r) => (metadata = r.enabled), () => {});
+  if (app.user.role === 'admin') api.get('/admin/metadata').then((r) => {
+    metadata = r.enabled;
+    if (metadata) translate();
+  }, () => {});
   let editing = $state(false);
+  let original = $state(false); // Beschreibung auf Englisch
 
   const readable = $derived(series?.books.filter((b) => !b.error) ?? []);
   const cover = $derived(readable[0]);
@@ -63,7 +72,16 @@
           <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
         </p>
       {/if}
-      {#if series.summary}<p class="summary">{series.summary}</p>{/if}
+      {#if series.summary}
+        {@const german = language() === 'de' && series.summary_de}
+        <p class="summary" lang={german && original ? 'en' : undefined}>{german && !original ? german : series.summary}</p>
+        {#if german}
+          <p class="muted">
+            {#if !original}{t('Automatisch übersetzt.')}{/if}
+            <button class="link" onclick={() => (original = !original)}>{original ? t('Übersetzung anzeigen') : t('Original anzeigen')}</button>
+          </p>
+        {/if}
+      {/if}
       <div class="row">
         {#if current}
           <a class="button primary" href="#/read/{current.id}">
@@ -75,7 +93,7 @@
       </div>
       {#if editing}
         <section class="panel" aria-label={t('Metadaten')}>
-          <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; return load(); }} />
+          <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; translate(); return load(); }} />
         </section>
       {/if}
       {#if !series.books.every((b) => b.available)}
@@ -115,6 +133,7 @@
 {/if}
 
 <style>
+  .link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
   .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 36px; align-items: start; }
   .cover { width: 100%; border-radius: 4px; }
   .summary { max-width: 68ch; white-space: pre-line; }
