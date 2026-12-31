@@ -58,7 +58,12 @@ def _error(output: bytes) -> RarError:
 
 def _entries(path: Path) -> list[dict]:
     """Inhaltsverzeichnis eines RAR4-Archivs."""
-    entries = json.loads(_run("lsar", "-j", "--", str(path)))["lsarContents"]
+    output = _run("lsar", "-j", "--", str(path)).decode(errors="replace")
+    try:
+        # strict=False: lsar maskiert Steuerzeichen nicht überall, etwa in Kommentaren.
+        entries = json.loads(output, strict=False)["lsarContents"]
+    except (ValueError, KeyError):
+        raise RarError("Das Inhaltsverzeichnis des RAR-Archivs ist nicht lesbar.") from None
     if any(e.get("XADIsLink") for e in entries):
         raise RarError("Archive mit Verknüpfungen werden nicht unterstützt.")
     if any(e.get("XADIsEncrypted") for e in entries):

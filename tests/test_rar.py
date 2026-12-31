@@ -1,5 +1,8 @@
 import io
+import json
+import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -93,3 +96,40 @@ def test_missing_tool_is_retried(config, db, monkeypatch):
     monkeypatch.undo()
     assert scan(db, config.media_dir)["errors"] == 1
     assert scan(db, config.media_dir, retry_broken=True)["errors"] == 0
+
+
+def fake_lsar(tmp_path, monkeypatch, filter_code):
+    """Verändert die Ausgabe des echten lsar, wie es manche Archive auslösen."""
+    script = tmp_path / "bin" / "lsar"
+    script.parent.mkdir()
+    script.write_text(
+        f"""#!{sys.executable}
+import subprocess, sys
+out = subprocess.run([{shutil.which("lsar")!r}, *sys.argv[1:]], capture_output=True).stdout
+sys.stdout.buffer.write({filter_code})
+"""
+    )
+    script.chmod(0o755)
+    path = f"{script.parent}:{os.environ['PATH']}"
+    monkeypatch.setenv("PATH", path)
+    monkeypatch.setitem(rar.ENV, "PATH", path)
+
+
+def test_raw_control_characters_in_listing(tmp_path, monkeypatch):
+    junk = r"""b'"XADComment": "Scan\r\n\tvon \x01\xe4", "XADIndex"'"""
+    fake_lsar(tmp_path, monkeypatch, f"out.replace(b'\"XADIndex\"', {junk})")
+    listing = rar._run("lsar", "-j", str(DATA / SOLID[0])).decode(errors="replace")
+    with pytest.raises(ValueError, match="Invalid control character"):
+        json.loads(listing)
+    with Book(DATA / SOLID[0], "zip") as book:
+        pages = book.pages()
+        assert colors(book, pages) == EXPECTED
+    with RarCache(tmp_path / "cbr", 10**8).open("1", DATA / SOLID[0], pages) as cached:
+        assert colors(cached, pages) == EXPECTED
+
+
+def test_unreadable_listing_is_explained(tmp_path, monkeypatch):
+    fake_lsar(tmp_path, monkeypatch, "out[:50]")
+    with pytest.raises(BookError, match="Inhaltsverzeichnis"):
+        with Book(DATA / SOLID[0], "zip") as book:
+            book.pages()

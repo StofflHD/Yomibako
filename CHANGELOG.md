@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.3.1
+
+- CBR-Dateien mit Steuerzeichen im Inhaltsverzeichnis lassen sich öffnen (Meldung „Invalid control character“)
+
 ## 0.3.0
 
 - Upload in der Verwaltung, mit eigenem lokalen Ordner neben `/mnt/manga`
