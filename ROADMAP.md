@@ -1,11 +1,12 @@
 # Roadmap
 
-Stand: Version 0.5.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.6.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Als Nächstes
 
 - [ ] **Geschützte Ordner:** Lesen geht ohne Anmeldung. Einzelne Ordner, etwa mit Altersfreigabe, sollen nur für bestimmte Konten sichtbar sein.
-- [ ] **Lesestand mitnehmen:** Fortschritt eines Browsers in ein Konto übernehmen
+- [ ] **Schalter „Lesen nur mit Anmeldung“** in der Verwaltung, standardmäßig aus. Konten und Lesestände bleiben beim Umschalten erhalten.
+- [ ] **Lesestand mitnehmen:** Fortschritt und Lesezeichen eines Browsers beim Anmelden ins Konto übernehmen
 - [ ] **PDF** lesen
 - [ ] **Seitenübersicht** im Reader mit kleinen Vorschaubildern
 - [ ] **Sichern und Wiederherstellen** in der Verwaltung, mit automatischer Sicherung der Datenbank
