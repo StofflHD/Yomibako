@@ -1,7 +1,7 @@
 """Gleicht den Medienordner mit der Datenbank ab.
 
 Regeln:
-- Ein CBZ/ZIP oder ein Ordner mit Bildern ist ein Buch.
+- Ein Archiv (CBZ, CBR, ZIP, RAR) oder ein Ordner mit Bildern ist ein Buch.
 - Der übergeordnete Ordner ist die Serie; Bücher direkt im Medienordner
   bilden je eine eigene Serie.
 - Verschwundene Bücher werden nur ausgeblendet. Fortschritt und Lesezeichen
@@ -102,7 +102,8 @@ def series_path(book_path: str) -> str:
     return book_path if parent == "." else parent
 
 
-def scan(db: sqlite3.Connection, root: Path) -> dict:
+def scan(db: sqlite3.Connection, root: Path, retry_broken: bool = False) -> dict:
+    """Mit retry_broken werden auch unveränderte, bisher unlesbare Bücher neu geprüft."""
     started = time.time()
     if not root.is_dir():
         raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
@@ -138,7 +139,8 @@ def scan(db: sqlite3.Connection, root: Path) -> dict:
 
     for path in sorted(found, key=natural_key):
         item, row = found[path], known.get(path)
-        if row and (row["kind"], row["size"], row["mtime"]) == item.fingerprint:
+        unchanged = row and (row["kind"], row["size"], row["mtime"]) == item.fingerprint
+        if unchanged and not (retry_broken and row["error"]):
             if row["missing"]:
                 with db:
                     db.execute("UPDATE books SET missing = 0 WHERE id = ?", (row["id"],))
@@ -313,7 +315,9 @@ class ScanWorker:
 
     def _run(self) -> None:
         while True:
-            self._wake.wait(self.config.scan_interval * 60 or None)
+            # Beim Start und auf Zuruf auch defekte Bücher neu prüfen: Nach einem
+            # Update sind sie vielleicht lesbar.
+            requested = self._wake.wait(self.config.scan_interval * 60 or None)
             self._wake.clear()
             if self._stop.is_set():
                 return
@@ -322,7 +326,7 @@ class ScanWorker:
             try:
                 db = database.connect(self.config.db_path)
                 try:
-                    result = scan(db, self.config.media_dir)
+                    result = scan(db, self.config.media_dir, retry_broken=requested)
                 finally:
                     db.close()
             except Exception as exc:

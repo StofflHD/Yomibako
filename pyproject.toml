@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "yomibako"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Schlanker, selbst gehosteter Manga-Reader für den Browser"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
@@ -22,11 +22,15 @@ dev = ["pytest>=8", "pytest-xdist>=3", "httpx>=0.27", "ruff>=0.6"]
 [project.scripts]
 yomibako = "yomibako.cli:main"
 
+[tool.setuptools.dynamic]
+version = { attr = "yomibako.__version__" }
+
 [tool.setuptools]
-packages = ["yomibako"]
+packages = ["yomibako", "yomibako.static", "yomibako.static.assets"]
 
 [tool.setuptools.package-data]
-yomibako = ["static/**/*"]
+"yomibako.static" = ["*"]
+"yomibako.static.assets" = ["*"]
 
 [tool.ruff]
 line-length = 100

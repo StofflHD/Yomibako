@@ -21,6 +21,8 @@ def main() -> None:
     reset = sub.add_parser("user-password", help="Passwort neu setzen")
     reset.add_argument("username")
     reset.add_argument("--generate", action="store_true", help="Passwort erzeugen und ausgeben")
+    for command in (add, reset):
+        command.add_argument("--stdin", action="store_true", help="Passwort von stdin lesen")
     sub.add_parser("user-list", help="Benutzer auflisten")
     args = parser.parse_args()
 
@@ -36,7 +38,7 @@ def main() -> None:
             for row in db.execute("SELECT username, role FROM users ORDER BY username"):
                 print(f"{row['username']}\t{row['role']}")
         elif args.command == "user-add":
-            password = ask_password(args.generate)
+            password = ask_password(args)
             role = "admin" if args.admin else "reader"
             auth.create_user(db, args.username, password, role)
             print(f"Benutzer „{args.username}“ angelegt.")
@@ -44,7 +46,7 @@ def main() -> None:
             row = db.execute("SELECT id FROM users WHERE username = ?", (args.username,)).fetchone()
             if not row:
                 raise ValueError("Diesen Benutzer gibt es nicht.")
-            auth.set_password(db, row["id"], ask_password(args.generate))
+            auth.set_password(db, row["id"], ask_password(args))
             print("Passwort geändert, alle Geräte wurden abgemeldet.")
     except ValueError as exc:
         sys.exit(f"Fehler: {exc}")
@@ -52,8 +54,10 @@ def main() -> None:
         db.close()
 
 
-def ask_password(generate: bool) -> str:
-    if generate:
+def ask_password(args: argparse.Namespace) -> str:
+    if args.stdin:
+        return sys.stdin.readline().rstrip("\n")
+    if args.generate:
         password = secrets.token_urlsafe(12)
         print(f"Passwort: {password}")
         return password

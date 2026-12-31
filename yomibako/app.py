@@ -14,9 +14,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import __version__, auth
+from . import __version__, auth, rar
 from . import db as database
-from .archive import IMAGE_TYPES, Book, BookError, dumps, make_cover
+from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
 from .config import Config
 from .scanner import ScanWorker
 
@@ -393,10 +393,14 @@ def book_detail(book_id: int, request: Request, user: User, db: Db):
     }
 
 
-def open_book(request: Request, book: sqlite3.Row) -> Book:
+def open_book(request: Request, book: sqlite3.Row, whole: bool = True) -> Book:
+    """whole=False, wenn nur eine einzelne Datei gebraucht wird (Cover)."""
     path = media_path(request, book)
     if not path.exists():
         raise HTTPException(503, "Die Datei ist gerade nicht erreichbar.")
+    if whole and book["kind"] == "zip" and rar.rar_version(path):
+        cache = request.app.state.rar_cache
+        return cache.open(f"{book['id']}-{version(book)}", path, json.loads(book["pages"]))
     return Book(path, book["kind"])
 
 
@@ -422,7 +426,7 @@ def cover(book_id: int, request: Request, user: User, db: Db):
     if not target.exists():
         with state.cover_slots:  # auf kleinen Containern nicht alles zugleich rechnen
             if not target.exists():
-                with open_book(request, book) as archive:
+                with open_book(request, book, whole=False) as archive:
                     data = make_cover(archive.read(names[0]))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 for old in target.parent.glob(f"{book_id}-*.webp"):
@@ -611,6 +615,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.config = config
     app.state.scanner = ScanWorker(config)
     app.state.limiter = auth.LoginLimiter()
+    app.state.rar_cache = RarCache(config.rar_dir, config.cache_mb * 1024 * 1024)
     app.state.cover_slots = threading.BoundedSemaphore(2)
 
     @app.middleware("http")

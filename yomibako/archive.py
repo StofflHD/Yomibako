@@ -1,9 +1,11 @@
-"""Lesen von Büchern: CBZ/ZIP-Archive und Bildordner."""
+"""Lesen von Büchern: CBZ/ZIP- und CBR/RAR-Archive sowie Bildordner."""
 
 import io
 import json
 import os
 import re
+import shutil
+import threading
 import warnings
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -11,7 +13,9 @@ from pathlib import Path, PurePosixPath
 from defusedxml import ElementTree
 from PIL import Image
 
-ARCHIVE_TYPES = {".cbz", ".zip"}
+from . import rar
+
+ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar"}
 IMAGE_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -37,6 +41,11 @@ def natural_key(text: str) -> list:
     ]
 
 
+def page_key(name: str) -> list:
+    """Nach Pfadteilen sortieren, damit Unterordner im Archiv zusammenbleiben."""
+    return [natural_key(part) for part in name.split("/")]
+
+
 def is_image(name: str) -> bool:
     path = PurePosixPath(name)
     return (
@@ -47,15 +56,21 @@ def is_image(name: str) -> bool:
 
 
 class Book:
-    """Einheitlicher Zugriff auf Archiv oder Ordner; als Kontextmanager benutzen."""
+    """Einheitlicher Zugriff auf Archiv oder Ordner; als Kontextmanager benutzen.
+
+    kind ist "dir" für Bildordner und "zip" für jede Archivdatei. Ob ZIP oder
+    RAR, entscheidet der Inhalt, denn viele CBR-Dateien sind in Wahrheit ZIP.
+    """
 
     def __init__(self, path: Path, kind: str):
-        self.path, self.kind, self._zip = path, kind, None
+        self.path, self.kind, self._zip, self._rar = path, kind, None, False
 
     def __enter__(self):
         if self.kind == "zip":
             try:
-                self._zip = zipfile.ZipFile(self.path)
+                self._rar = rar.rar_version(self.path) is not None
+                if not self._rar:
+                    self._zip = zipfile.ZipFile(self.path)
             except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError) as exc:
                 raise BookError(f"Archiv nicht lesbar: {exc}") from exc
         return self
@@ -67,13 +82,20 @@ class Book:
     def pages(self) -> list[str]:
         if self._zip:
             names = [i.filename for i in self._zip.infolist() if not i.is_dir()]
+        elif self._rar:
+            names = self._rar_files()
         else:
             try:
                 names = [e.name for e in os.scandir(self.path) if e.is_file(follow_symlinks=False)]
             except OSError as exc:
                 raise BookError(f"Ordner nicht lesbar: {exc}") from exc
-        # Nach Pfadteilen sortieren, damit Unterordner im Archiv zusammenbleiben.
-        return sorted(filter(is_image, names), key=lambda n: [natural_key(p) for p in n.split("/")])
+        return sorted(filter(is_image, names), key=page_key)
+
+    def _rar_files(self) -> list[str]:
+        try:
+            return rar.list_files(self.path)
+        except (rar.RarError, OSError, ValueError) as exc:
+            raise BookError(str(exc)) from exc
 
     def read(self, name: str, limit: int = MAX_IMAGE_BYTES) -> bytes:
         try:
@@ -82,22 +104,25 @@ class Book:
                 if info.file_size > limit:
                     raise BookError("Datei im Archiv ist zu groß.")
                 return self._zip.read(info)
+            if self._rar:
+                return rar.read_file(self.path, name, limit)
             file = self.path / name
             if file.stat().st_size > limit:
                 raise BookError("Datei ist zu groß.")
             return file.read_bytes()
         except BookError:
             raise
+        except rar.RarError as exc:
+            raise BookError(str(exc)) from exc
         # RuntimeError: verschlüsselt; zlib.error erbt direkt von Exception.
         except Exception as exc:
             raise BookError(f"Seite nicht lesbar: {exc}") from exc
 
     def info(self) -> dict:
         """Liest ComicInfo.xml; fehlende oder kaputte Metadaten sind kein Fehler."""
-        if self._zip:
-            name = next(
-                (n for n in self._zip.namelist() if n.lower().endswith("comicinfo.xml")), None
-            )
+        if self._zip or self._rar:
+            names = self._zip.namelist() if self._zip else self._rar_files()
+            name = next((n for n in names if n.lower().endswith("comicinfo.xml")), None)
         else:
             name = "ComicInfo.xml" if (self.path / "ComicInfo.xml").is_file() else None
         if not name:
@@ -121,6 +146,70 @@ class Book:
             except Exception:
                 result.append([0, 0])
         return result
+
+
+class RarCache:
+    """Entpackte CBR-Dateien.
+
+    Aus RAR lässt sich nicht schnell eine einzelne Seite holen. Deshalb wird
+    das ganze Buch beim Öffnen einmal entpackt. Die am längsten nicht
+    benutzten Bücher fliegen raus, sobald das Limit erreicht ist.
+    """
+
+    def __init__(self, directory: Path, limit: int):
+        self.directory, self.limit = directory, limit
+        self._lock = threading.Lock()
+
+    def open(self, key: str, path: Path, names: list[str]) -> "CachedBook":
+        target = self.directory / key
+        if not target.is_dir():
+            with self._lock:
+                if not target.is_dir():
+                    self._extract(path, target, len(names))
+        os.utime(target)
+        return CachedBook(target, names)
+
+    def _extract(self, path: Path, target: Path, expected: int) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        # Reste eines abgebrochenen Laufs; hier entpackt immer nur einer.
+        for old in [*self.directory.glob("tmp-*"), *self.directory.glob("neu-*")]:
+            shutil.rmtree(old, ignore_errors=True)
+        # Bilder sind schon komprimiert: Die Archivgröße ist eine gute Schätzung.
+        self._make_room(path.stat().st_size)
+        partial = target.with_name(f"neu-{target.name}")
+        try:
+            count = rar.extract(path, partial, is_image, page_key, self.limit)
+            if count != expected:
+                raise BookError("Das Archiv ist unvollständig lesbar.")
+            partial.rename(target)
+        except (rar.RarError, OSError) as exc:
+            raise BookError(str(exc)) from exc
+        finally:
+            shutil.rmtree(partial, ignore_errors=True)
+
+    def _make_room(self, needed: int) -> None:
+        books = sorted(self.directory.iterdir(), key=lambda d: d.stat().st_mtime)
+        sizes = {d: sum(f.stat().st_size for f in d.iterdir()) for d in books}
+        used = sum(sizes.values())
+        for book in books:
+            if used + needed <= self.limit:
+                return
+            shutil.rmtree(book, ignore_errors=True)
+            used -= sizes[book]
+
+
+class CachedBook(Book):
+    """Entpacktes Buch: Seite n liegt als Datei n im Ordner."""
+
+    def __init__(self, path: Path, names: list[str]):
+        super().__init__(path, "dir")
+        self._numbers = {name: str(number) for number, name in enumerate(names)}
+
+    def read(self, name: str, limit: int = MAX_IMAGE_BYTES) -> bytes:
+        return super().read(self._numbers[name], limit)
+
+    def dimensions(self, pages: list[str]) -> list[list[int]]:
+        return super().dimensions([self._numbers[name] for name in pages])
 
 
 def _open_image(source) -> Image.Image:

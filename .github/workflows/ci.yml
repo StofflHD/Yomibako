@@ -19,11 +19,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools unar
       - run: pip install -e '.[dev]'
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -n auto
-      - run: shellcheck deploy/install.sh
+      - run: shellcheck install.sh deploy/*.sh
 
   frontend:
     runs-on: ubuntu-latest

@@ -99,3 +99,23 @@ def admin(login):
 @pytest.fixture
 def reader(admin, login):
     return login("leser", "geheim-456")
+
+
+@pytest.fixture
+def app_client(config, db):
+    """Client für eine Bibliothek, die der Test selbst zusammenstellt."""
+    clients = []
+
+    def _client():
+        auth.create_user(db, "chef", "geheim-123", "admin")
+        client = TestClient(create_app(config), headers=HEADERS)
+        client.__enter__()
+        clients.append(client)
+        client.post("/api/login", json={"username": "chef", "password": "geheim-123"})
+        while client.get("/api/admin/scan").json()["running"]:
+            time.sleep(0.01)
+        return client
+
+    yield _client
+    for client in clients:
+        client.__exit__(None, None, None)

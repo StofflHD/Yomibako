@@ -17,6 +17,8 @@ class Config:
     port: int = field(default_factory=lambda: int(_env("PORT", "8080")))
     # Minuten zwischen zwei Scans; 0 schaltet den automatischen Scan ab.
     scan_interval: float = field(default_factory=lambda: float(_env("SCAN_INTERVAL", "5")))
+    # Platz in MB für entpackte CBR-Dateien
+    cache_mb: int = field(default_factory=lambda: int(_env("CACHE_MB", "1024")))
     session_days: int = field(default_factory=lambda: int(_env("SESSION_DAYS", "30")))
     # Adressen, deren X-Forwarded-*-Kopfzeilen vertraut wird (Reverse Proxy).
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", "127.0.0.1"))
@@ -28,3 +30,7 @@ class Config:
     @property
     def cover_dir(self) -> Path:
         return self.data_dir / "covers"
+
+    @property
+    def rar_dir(self) -> Path:
+        return self.data_dir / "cbr"

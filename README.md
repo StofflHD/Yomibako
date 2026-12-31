@@ -16,7 +16,9 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
-Unterstützt werden CBZ, ZIP und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. CBR und PDF gehen noch nicht.
+Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. PDF geht noch nicht.
+
+CBR-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). Archive mit Passwort gehen nicht.
 
 ## Ordnerstruktur
 
@@ -24,7 +26,7 @@ Unterstützt werden CBZ, ZIP und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. C
 /mnt/manga
 ├── Meine Serie/
 │   ├── Band 01.cbz
-│   ├── Band 02.cbz
+│   ├── Band 02.cbr
 │   └── Kapitel 12/        Ordner mit Bildern
 │       ├── 001.jpg
 │       └── 002.jpg
@@ -33,31 +35,48 @@ Unterstützt werden CBZ, ZIP und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. C
 
 Der Ordner über einem Buch ist die Serie. Weitere Ebenen darüber, etwa nach Genre, sind erlaubt. Symbolische Links werden übersprungen.
 
-## Installation im LXC (Proxmox)
+## Installation (Proxmox)
 
-Voraussetzung ist ein Container mit Debian 12, Ubuntu 24.04 oder neuer. 1 Kern, 512 MB RAM und 4 GB Speicher reichen für den Anfang.
-
-**1. Manga-Ordner einbinden.** Auf dem Proxmox-Host, hier für Container `120`:
+Auf dem Proxmox-Host als root:
 
 ```bash
-pct set 120 -mp0 /pfad/auf/dem/host/manga,mp=/mnt/manga,ro=1
+bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh)
 ```
 
-**2. Yomibako installieren.** Im Container als root:
+Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup legt einen kleinen Debian-Container an (1 CPU, 512 MB RAM, 4 GB), bindet deinen Manga-Ordner nur lesend ein, richtet die Anmeldung ein und zeigt am Ende die Adresse.
+
+| Option | Wirkung |
+|---|---|
+| *(keine)* | Neu installieren |
+| `--update` | Yomibako aktualisieren, Einstellungen und Daten bleiben |
+| `--uninstall` | Container löschen, der Manga-Ordner bleibt unberührt |
+| `-y` | Keine Fragen, Vorschläge oder gesetzte `YB_*`-Variablen benutzen |
+
+Ohne Fragen, zum Beispiel:
 
 ```bash
-apt update && apt install -y git
+YB_CTID=150 YB_MEDIA=/tank/manga bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh) -y
 ```
+
+Alle Variablen stehen am Anfang von [install.sh](install.sh).
+
+### Aktualisieren
+
+Im Container, wie bei den Community Scripts:
 
 ```bash
-git clone https://github.com/StofflHD/Yomibako.git /opt/yomibako-src
+update
 ```
+
+`update --check` sieht nur nach, ob es eine neue Version gibt. Die Datenbank wird vorher nach `yomibako.db.vor-update` gesichert.
+
+### Manga-Ordner nachträglich einbinden
+
+Auf dem Host, hier für Container `120`:
 
 ```bash
-/opt/yomibako-src/deploy/install.sh
+pct set 120 -mp0 /pfad/auf/dem/host/manga,mp=/mnt/manga,ro=1 && pct reboot 120
 ```
-
-Das Skript zeigt am Ende das Passwort für das Konto `admin` und die Adresse an, standardmäßig Port 8080.
 
 **Der Ordner ist nicht lesbar?** In unprivilegierten Containern sind Benutzer-IDs verschoben. Am einfachsten gibst du auf dem Host allen Leserechte:
 
@@ -73,18 +92,20 @@ Alle Einstellungen stehen kommentiert in `/etc/yomibako.env`. Danach neu starten
 systemctl restart yomibako
 ```
 
-### Aktualisieren
-
-```bash
-cd /opt/yomibako-src && git pull && ./deploy/install.sh
-```
-
 ### Sichern
 
 Fortschritt, Lesezeichen und Konten liegen in `/var/lib/yomibako`:
 
 ```bash
 systemctl stop yomibako && tar czf /root/yomibako-backup.tar.gz -C /var/lib yomibako; systemctl start yomibako
+```
+
+### Ohne Setup-Skript
+
+In einem vorhandenen Container mit Debian 12, Ubuntu 24.04 oder neuer, als root:
+
+```bash
+git clone https://github.com/StofflHD/Yomibako.git /opt/yomibako-src && /opt/yomibako-src/deploy/install.sh
 ```
 
 ### Passwort vergessen
@@ -114,7 +135,7 @@ Auf dem Handy blätterst du durch Wischen oder Tippen am Rand. Tippen in die Mit
 
 ## Entwicklung
 
-Backend mit FastAPI (Python ab 3.11), Frontend mit Svelte (Node ab 22.12).
+Backend mit FastAPI (Python ab 3.11), Frontend mit Svelte (Node ab 22.12). Für CBR braucht es die Pakete `libarchive-tools` und `unar`.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
@@ -140,7 +161,7 @@ Der fertige Frontend-Build in `yomibako/static` ist eingecheckt, damit der LXC k
 
 ## Geplant
 
-- CBR und PDF
+- PDF
 - Zugriffsrechte und Altersfreigabe pro Bibliothek
 - AniList: Metadaten und Lesefortschritt, standardmäßig aus
 - OPDS und Mihon-Anbindung
