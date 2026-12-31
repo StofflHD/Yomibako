@@ -4,6 +4,7 @@
   import { api } from '../lib/api.js';
   import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
+  import Duplicates from '../lib/Duplicates.svelte';
   import Metadata from '../lib/Metadata.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
@@ -157,6 +158,8 @@
   </form>
 
   <Metadata />
+
+  <Duplicates />
 
   <Backups />
 </div>

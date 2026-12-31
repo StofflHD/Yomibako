@@ -169,7 +169,12 @@ def test_take_over_reading_state(reader, app, db):
 
     assert guest.post("/api/me/take-over").status_code == 401
     assert guest.post("/api/login", json={"username": "leser", "password": "geheim-456"}).is_success
-    assert guest.get("/api/me").json()["browser"] == {"books": 3, "bookmarks": 2}
+    assert guest.get("/api/me").json()["browser"] == {
+        "books": 3,
+        "bookmarks": 2,
+        "favorites": 0,
+        "lists": 0,
+    }
     assert guest.get("/api/bookmarks").json()[0]["page"] == 1
     assert guest.post("/api/me/take-over").status_code == 204
     books = reader.get(f"/api/series/{item['id']}").json()["books"]
@@ -179,6 +184,6 @@ def test_take_over_reading_state(reader, app, db):
     assert [m["page"] for m in reader.get("/api/bookmarks").json()] == [0, 1]
     # Der Browser fängt danach leer an.
     assert not db.execute("SELECT 1 FROM users WHERE guest").fetchone()
-    assert guest.get("/api/me").json()["browser"] == {"books": 0, "bookmarks": 0}
+    assert not any(guest.get("/api/me").json()["browser"].values())
     guest.post("/api/logout")
     assert guest.get("/api/bookmarks").json() == []

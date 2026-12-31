@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.17.0
+
+- Titel, Autor, Beschreibung und Cover einer Serie im Browser bearbeiten, auch die Übersetzungen von AniList
+- Favoriten und Leselisten mit Bänden aus beliebigen Serien; beim Lesen geht es in der Reihenfolge der Liste weiter
+- Doppelte Dateien auf dem NAS finden, nur zur Ansicht
+- CB7 und 7z lesen
+
 ## 0.16.0
 
 - Beschreibungen von AniList erscheinen auf Deutsch, wenn Yomibako auf Deutsch steht. Übersetzt wird im Browser des Admins, das Original bleibt abrufbar.

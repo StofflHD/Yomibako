@@ -1,7 +1,7 @@
 """Gleicht die Medienordner mit der Datenbank ab.
 
 Regeln:
-- Eine Datei (CBZ, CBR, ZIP, RAR, PDF) oder ein Ordner mit Bildern ist ein Buch.
+- Eine Datei (CBZ, CBR, CB7, ZIP, RAR, 7Z, PDF) oder ein Ordner mit Bildern ist ein Buch.
 - Der übergeordnete Ordner ist die Serie; Bücher direkt im Medienordner
   bilden je eine eigene Serie.
 - Verschwundene Bücher werden nur ausgeblendet. Fortschritt und Lesezeichen
@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from . import db as database
-from . import rar
+from . import edits, rar
 from .access import follow_renames
 from .archive import (
     ARCHIVE_TYPES,
@@ -304,33 +304,24 @@ def refresh_series(db: sqlite3.Connection, series_id: int) -> None:
     def first(key):
         return next((i[key] for i in infos if key in i), None)
 
-    writer = first("writer") or ""
     with db:
         db.executemany(
             "UPDATE books SET position = ? WHERE id = ?",
             [(n, b["id"]) for n, b in enumerate(books)],
         )
         db.execute(
-            "UPDATE series SET title = ?, sort_key = ?, search = ?, writer = ?, summary = ?,"
+            "UPDATE series SET folder_title = ?, writer = ?, summary = ?,"
             " direction = ?, updated_at = ? WHERE id = ?",
             (
                 title,
-                sort_key(title),
-                f"{title}\n{path.name}\n{writer}".casefold(),
-                writer,
+                first("writer") or "",
                 first("summary") or "",
                 first("direction"),
                 max(b["added_at"] for b in books),
                 series_id,
             ),
         )
-
-
-def sort_key(title: str) -> str:
-    """Natürliche Sortierung als Text, damit SQLite danach ordnen kann."""
-    return "".join(
-        str(number).zfill(10) if kind == 0 else text for kind, number, text in natural_key(title)
-    )
+        edits.apply(db, series_id)
 
 
 def combine(results: list[dict]) -> dict:

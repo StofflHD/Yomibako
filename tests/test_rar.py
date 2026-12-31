@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -132,4 +133,36 @@ def test_unreadable_listing_is_explained(tmp_path, monkeypatch):
     fake_lsar(tmp_path, monkeypatch, "out[:50]")
     with pytest.raises(BookError, match="Inhaltsverzeichnis"):
         with Book(DATA / SOLID[0], "zip") as book:
+            book.pages()
+
+
+@pytest.fixture
+def cb7(tmp_path):
+    """Selbst gepacktes 7-Zip-Archiv mit denselben Seiten wie die RAR-Beispiele."""
+    pages = tmp_path / "seiten"
+    pages.mkdir()
+    for name, color in zip(("9", "10", "11", "12"), EXPECTED, strict=True):
+        Image.new("RGB", (40, 60), color).save(pages / f"{name}.png")
+    (pages / "ComicInfo.xml").write_text("<ComicInfo><Volume>7</Volume></ComicInfo>")
+    target = tmp_path / "Bücher" / "Bänd 7.cb7"
+    target.parent.mkdir()
+    command = ["bsdtar", "-cf", str(target), "--format", "7zip", "-C", str(pages), "."]
+    subprocess.run(command, check=True)
+    return target
+
+
+def test_cb7(tmp_path, cb7, db):
+    assert rar.archive_kind(cb7) == "7z"
+    with Book(cb7, "zip") as book:
+        pages = book.pages()
+        assert [Path(p).name for p in pages] == ["9.png", "10.png", "11.png", "12.png"]
+        assert book.info() == {"volume": "7"}
+        assert colors(book, pages) == EXPECTED
+    with RarCache(tmp_path / "cbr", 10**8).open("1", cb7, pages) as cached:
+        assert colors(cached, pages) == EXPECTED
+    assert scan(db, cb7.parent)["errors"] == 0
+    broken = tmp_path / "x.cb7"
+    broken.write_bytes(cb7.read_bytes()[:200])
+    with pytest.raises(BookError, match="beschädigt"):
+        with Book(broken, "zip") as book:
             book.pages()

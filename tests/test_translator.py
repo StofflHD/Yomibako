@@ -73,4 +73,4 @@ def test_translation_is_kept_for_everyone(admin, reader, db):
     detail = reader.get(f"/api/series/{number}").json()
     assert (detail["summary"], detail["summary_de"]) == ("Hello.", "Hallo.")
     store(db, number, media | {"summary": "New."}, False)  # neu zugeordnet, neu übersetzen
-    assert not reader.get(f"/api/series/{number}").json()["summary_de"]
+    assert not reader.get(f"/api/series/{number}").json()["translated"]

@@ -6,10 +6,10 @@ const files = (...paths) => paths.map((path) => ({ path, file: path }));
 
 test('Archive behalten ihre Unterordner, Beiwerk wird übersprungen', () => {
   const { items, skipped } = plan(
-    files('M/S/Band 10.cbz', 'M/S/Band 2.cbr', 'M/S/cover.jpg', 'M/info.txt', 'M/.DS_Store', 'M/@eaDir/x.cbz', 'M/bild.png'),
+    files('M/S/Band 10.cbz', 'M/S/Band 2.cbr', 'M/T/Band 1.cb7', 'M/S/cover.jpg', 'M/info.txt', 'M/.DS_Store', 'M/@eaDir/x.cbz', 'M/bild.png'),
     'Ziel',
   );
-  assert.deepEqual(items.map((i) => i.name), ['M/S/Band 2.cbr', 'M/S/Band 10.cbz']);
+  assert.deepEqual(items.map((i) => i.name), ['M/S/Band 2.cbr', 'M/S/Band 10.cbz', 'M/T/Band 1.cb7']);
   assert.deepEqual(items[0].files[0], { file: 'M/S/Band 2.cbr', name: 'Band 2.cbr', folder: 'Ziel/M/S' });
   assert.equal(skipped, 5);
 });

@@ -17,14 +17,15 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen. Kommt in einer angefangenen Serie ein Band dazu, ist er als „Neu“ markiert, bis du ihn öffnest, höchstens 30 Tage.
-- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList.
+- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList. Titel, Autor, Beschreibung und Cover lassen sich von Hand ändern.
+- **Favoriten und Leselisten:** Bände aus beliebigen Serien in eigener Reihenfolge lesen.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
-Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5), PDF und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch.
+Unterstützt werden CBZ, CBR, CB7, ZIP, RAR (Version 4 und 5), 7Z, PDF und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch.
 
-CBR-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). PDF-Seiten zeichnet der Server beim Lesen als Bild; gescannte Seiten behalten ihre Auflösung. Dateien mit Passwort gehen nicht.
+CBR- und CB7-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). PDF-Seiten zeichnet der Server beim Lesen als Bild; gescannte Seiten behalten ihre Auflösung. Dateien mit Passwort gehen nicht.
 
 ## Ordnerstruktur
 
@@ -92,7 +93,7 @@ chmod -R o+rX /pfad/auf/dem/host/manga
 
 ### Lokale Bücher ohne NAS
 
-Unter **Dateien** lassen sich CBZ, CBR, ZIP, RAR und PDF oder ganze Ordner hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ordner hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
 
 ```bash
 pct resize 120 rootfs +10G
@@ -114,9 +115,17 @@ Browser erlauben beides nur über HTTPS, also über einen [Reverse Proxy](docs/r
 - **Offline lesen:** In einer Serie beim Buch auf **Offline speichern** tippen und warten, bis es fertig ist. Unter **Offline** stehen alle gespeicherten Bücher. Den Lesestand trägt Yomibako nach, sobald der Server wieder erreichbar ist. Lesezeichen und Einstellungen brauchen eine Verbindung.
 - Beim Abmelden werden die gespeicherten Bücher vom Gerät entfernt. Schützt du einen Ordner nachträglich, bleiben schon gespeicherte Kopien auf den Geräten.
 
+### Serien bearbeiten
+
+Als Admin auf der Seite einer Serie auf **Bearbeiten** tippen. Eigene Angaben gehen denen von AniList und aus `ComicInfo.xml` vor und bleiben bei jedem Scan erhalten. Ein geleertes Feld stellt die automatische Angabe wieder her. Bearbeitet wird die Beschreibung in der Sprache, in der du Yomibako gerade nutzt. Die Dateien selbst ändert Yomibako nicht.
+
+### Doppelte Dateien
+
+**Verwaltung → Doppelte Dateien** vergleicht auf Knopfdruck gleich große Dateien auf dem NAS an 16 Stellen und zeigt außerdem Bände, die in einer Serie mehrfach vorkommen. Gelöscht wird nichts, das machst du selbst auf dem NAS.
+
 ### Metadaten von AniList
 
-Unter **Verwaltung → Metadaten von AniList** einschalten, dann die Serien nacheinander zuordnen oder auf der Seite einer Serie auf **Metadaten** tippen. Yomibako sucht nur, wenn du es anstößt, und übernimmt nur, was du bestätigst. Übertragen wird allein der Suchbegriff. Serien in geschützten Ordnern sind ausgenommen. Deine Dateien und Ordnernamen bleiben unverändert, die Daten liegen in der Datenbank. Der Container braucht dafür Internetzugang.
+Unter **Verwaltung → Metadaten von AniList** einschalten, dann die Serien nacheinander zuordnen oder auf der Seite einer Serie auf **Bearbeiten** tippen. Yomibako sucht nur, wenn du es anstößt, und übernimmt nur, was du bestätigst. Übertragen wird allein der Suchbegriff. Serien in geschützten Ordnern sind ausgenommen. Deine Dateien und Ordnernamen bleiben unverändert, die Daten liegen in der Datenbank. Der Container braucht dafür Internetzugang.
 
 Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
 
@@ -187,7 +196,7 @@ Auf dem Handy blätterst du durch Wischen oder Tippen am Rand. Tippen in die Mit
 
 ## Entwicklung
 
-Backend mit FastAPI (Python ab 3.11), Frontend mit Svelte (Node ab 22.12). Für CBR braucht es die Pakete `libarchive-tools` und `unar`.
+Backend mit FastAPI (Python ab 3.11), Frontend mit Svelte (Node ab 22.12). Für CBR und CB7 braucht es die Pakete `libarchive-tools` und `unar`.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'

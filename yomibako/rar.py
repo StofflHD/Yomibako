@@ -1,8 +1,8 @@
-"""Lesen von RAR-Archiven (CBR) mit freien Werkzeugen aus Debian.
+"""Lesen von RAR- und 7-Zip-Archiven (CBR, CB7) mit freien Werkzeugen aus Debian.
 
 Kein freies Programm kann alle Varianten: bsdtar scheitert an soliden
 RAR4-Archiven, unar an manchen RAR5-Archiven. Deshalb übernimmt bsdtar RAR5
-und unar das ältere Format. Mehrteilige RAR5-Archive liest volumes.py.
+und 7-Zip, unar das ältere Format. Mehrteilige RAR5-Archive liest volumes.py.
 """
 
 import json
@@ -18,6 +18,7 @@ from pathlib import Path
 
 RAR4 = b"Rar!\x1a\x07\x00"
 RAR5 = b"Rar!\x1a\x07\x01\x00"
+SEVEN_ZIP = b"7z\xbc\xaf\x27\x1c"
 TIMEOUT = 300
 # Mehrteilige Archive heißen x.part1.rar, x.part2.rar, … oder x.rar, x.r00, x.r01, …
 PART = re.compile(r"(.*)\.part(\d+)\.(?:rar|cbr)", re.I | re.S)
@@ -30,13 +31,14 @@ class RarError(Exception):
     pass
 
 
-def rar_version(path: Path) -> int | None:
-    """4 oder 5; None, wenn die Datei kein RAR-Archiv ist (Endung egal)."""
+def archive_kind(path: Path) -> str | None:
+    """„rar4“, „rar5“ oder „7z“; None bei allem anderen (Endung egal)."""
     with open(path, "rb") as file:
         magic = file.read(8)
-    if magic.startswith(RAR5):
-        return 5
-    return 4 if magic.startswith(RAR4) else None
+    for kind, start in (("rar5", RAR5), ("rar4", RAR4), ("7z", SEVEN_ZIP)):
+        if magic.startswith(start):
+            return kind
+    return None
 
 
 def is_volume(path: Path) -> bool:
@@ -93,7 +95,7 @@ def _run(*args) -> bytes:
             args, stdin=subprocess.DEVNULL, capture_output=True, env=ENV, timeout=TIMEOUT
         )
     except FileNotFoundError:
-        raise RarError(f"Für CBR fehlt das Programm „{args[0]}“.") from None
+        raise RarError(f"Zum Entpacken fehlt das Programm „{args[0]}“.") from None
     except subprocess.TimeoutExpired:
         raise RarError("Das Entpacken hat zu lange gedauert.") from None
     if done.returncode:
@@ -106,7 +108,7 @@ def _error(output: bytes) -> RarError:
     if "encrypt" in text or "password" in text or "passphrase" in text:
         return RarError("Das Archiv ist mit einem Passwort geschützt.")
     # Bei RAR5 nennt bsdtar ein fehlendes Passwort nicht immer als Grund.
-    return RarError("Das RAR-Archiv ist beschädigt oder mit einem Passwort geschützt.")
+    return RarError("Das Archiv ist beschädigt oder mit einem Passwort geschützt.")
 
 
 def _entries(path: Path) -> list[dict]:
@@ -129,7 +131,7 @@ def _entries(path: Path) -> list[dict]:
 
 
 def list_files(path: Path) -> list[str]:
-    if rar_version(path) == 4:
+    if archive_kind(path) == "rar4":
         return [e["XADFileName"] for e in _entries(path)]
     if len(volumes(path)) > 1:
         return [name for name, _, _ in _stream(path)]
@@ -139,7 +141,7 @@ def list_files(path: Path) -> list[str]:
 
 def read_file(path: Path, name: str, limit: int) -> bytes:
     """Liest eine einzelne Datei, ohne das ganze Archiv abzulegen."""
-    if rar_version(path) == 4:
+    if archive_kind(path) == "rar4":
         entry = next((e for e in _entries(path) if e["XADFileName"] == name), None)
         if entry is None:
             raise RarError("Datei nicht im Archiv.")
@@ -168,7 +170,7 @@ def extract(path: Path, target: Path, wanted, sort_key, limit: int) -> int:
     parts: list[tuple[str, Path]] = []
     with tempfile.TemporaryDirectory(prefix="tmp-", dir=target.parent) as raw_dir:
         raw = Path(raw_dir)
-        if rar_version(path) == 4:
+        if archive_kind(path) == "rar4":
             if sum(e.get("XADFileSize", 0) for e in _entries(path)) > limit:
                 raise RarError("Das Archiv ist zu groß für den Zwischenspeicher.")
             _run("unar", "-q", "-D", "-r", "-o", str(raw), "--", str(path))
@@ -200,7 +202,7 @@ def _regular_files(root: Path) -> list[Path]:
 
 
 def _stream(path: Path):
-    """Liefert (Name, Größe, Datei) aus einem RAR5-Archiv in einem Durchgang."""
+    """Liefert (Name, Größe, Datei) aus einem RAR5- oder 7-Zip-Archiv in einem Durchgang."""
     parts = [str(p) for p in volumes(path)]
     if len(parts) > 1:
         command = [sys.executable, "-I", str(Path(__file__).with_name("volumes.py")), *parts]
@@ -216,7 +218,7 @@ def _stream(path: Path):
                 env=ENV,
             )
         except FileNotFoundError:
-            raise RarError("Für CBR fehlt das Programm „bsdtar“.") from None
+            raise RarError("Zum Entpacken fehlt das Programm „bsdtar“.") from None
         watchdog = threading.Timer(TIMEOUT, process.kill)
         watchdog.start()
         finished = False

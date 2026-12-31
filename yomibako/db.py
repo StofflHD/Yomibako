@@ -132,6 +132,38 @@ MIGRATIONS = [
     UPDATE metadata SET info =
         replace(replace(info, '"Sports"', '"Sport"'), '"Slice of Life"', '"Alltag"');
     """,
+    """
+    -- title ist der angezeigte Titel, folder_title der aus Ordner oder ComicInfo.xml
+    ALTER TABLE series ADD COLUMN folder_title TEXT NOT NULL DEFAULT '';
+    UPDATE series SET folder_title = title;
+    -- Von Hand geändert; NULL heißt automatisch
+    CREATE TABLE edits (
+        series_id INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE,
+        title TEXT,
+        writer TEXT,
+        summary TEXT,
+        summary_de TEXT,
+        cover BLOB,
+        cover_version INTEGER
+    );
+    CREATE TABLE favorites (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, series_id)
+    ) WITHOUT ROWID;
+    CREATE TABLE lists (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL
+    );
+    CREATE INDEX lists_user ON lists(user_id);
+    CREATE TABLE list_books (
+        list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+        book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (list_id, book_id)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 

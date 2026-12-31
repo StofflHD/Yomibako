@@ -30,7 +30,7 @@ fi
 echo "==> Systempakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-# libarchive-tools (bsdtar) und unar lesen CBR-Dateien
+# libarchive-tools (bsdtar) und unar lesen CBR- und CB7-Dateien
 apt-get install -y -qq python3 python3-venv curl libarchive-tools unar >/dev/null
 if ! /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
   echo "Python 3.11 oder neuer wird benötigt (ab Debian 12 oder Ubuntu 24.04)." >&2

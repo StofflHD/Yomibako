@@ -231,7 +231,8 @@ def open_series(db: sqlite3.Connection) -> list[dict]:
 def untranslated(db: sqlite3.Connection) -> list[dict]:
     rows = db.execute(
         "SELECT series_id, anilist_id, summary FROM metadata"
-        " WHERE summary != '' AND summary_de = '' ORDER BY series_id"
+        " WHERE summary != '' AND summary_de = '' AND series_id NOT IN ("
+        "   SELECT series_id FROM edits WHERE summary_de IS NOT NULL) ORDER BY series_id"
     )
     return [dict(r) for r in rows]
 

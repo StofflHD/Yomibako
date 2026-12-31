@@ -3,7 +3,7 @@
   import { api, loadUser, refreshBrowser } from '../lib/api.js';
   import { clearDevice, offline } from '../lib/offline.svelte.js';
   import TakeOver from '../lib/TakeOver.svelte';
-  import { app, toast } from '../lib/state.svelte.js';
+  import { app, hasMemory, toast } from '../lib/state.svelte.js';
   import { applyTheme, getTheme } from '../lib/theme.js';
 
   let theme = $state(getTheme());
@@ -109,7 +109,7 @@
       <p class="muted">{t('Für denselben Lesestand auf mehreren Geräten kann dir der Admin ein Konto anlegen.')} <a href="#/login">{t('Anmelden')}</a></p>
     </section>
   {:else}
-  {#if app.user.browser.books || app.user.browser.bookmarks}
+  {#if hasMemory()}
     <section class="panel stack">
       <h2>{t('Lesestand dieses Browsers')}</h2>
       <p>{t('Ohne Anmeldung wurde hier etwas gemerkt:')} <TakeOver browser={app.user.browser} />.</p>

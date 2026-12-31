@@ -9,6 +9,7 @@
   import Files from './pages/Files.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
+  import Lists from './pages/Lists.svelte';
   import Login from './pages/Login.svelte';
   import Metadata from './pages/Metadata.svelte';
   import Offline from './pages/Offline.svelte';
@@ -41,7 +42,7 @@
     if (app.user && !app.offline) untrack(sendPlaces);
   });
 
-  const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, offline: Offline, settings: Settings };
+  const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, lists: Lists, offline: Offline, settings: Settings };
   const adminPages = { files: Files, admin: Admin, metadata: Metadata };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
@@ -59,6 +60,7 @@
   const links = $derived(closed ? [] : [
     ['', t('Start')],
     ['library', t('Bibliothek')],
+    ['lists', t('Listen')],
     ['bookmarks', t('Lesezeichen')],
     ...(savedCount || app.route.page === 'offline' ? [['offline', t('Offline')]] : []),
     ['settings', guest ? t('Einstellungen') : t('Konto')],

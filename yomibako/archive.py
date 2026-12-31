@@ -1,4 +1,4 @@
-"""Lesen von Büchern: CBZ/ZIP- und CBR/RAR-Archive, PDF sowie Bildordner."""
+"""Lesen von Büchern: CBZ/ZIP- und CBR/RAR- und CB7/7z-Archive, PDF sowie Bildordner."""
 
 import io
 import json
@@ -15,7 +15,7 @@ from PIL import Image
 
 from . import pdf, rar
 
-ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar", ".pdf"}
+ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar", ".cb7", ".7z", ".pdf"}
 IMAGE_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -41,6 +41,13 @@ def natural_key(text: str) -> list:
     ]
 
 
+def sort_key(title: str) -> str:
+    """Natürliche Sortierung als Text, damit SQLite danach ordnen kann."""
+    return "".join(
+        str(number).zfill(10) if kind == 0 else text for kind, number, text in natural_key(title)
+    )
+
+
 def page_key(name: str) -> list:
     """Nach Pfadteilen sortieren, damit Unterordner im Archiv zusammenbleiben."""
     return [natural_key(part) for part in name.split("/")]
@@ -58,8 +65,8 @@ def is_image(name: str) -> bool:
 class Book:
     """Einheitlicher Zugriff auf Archiv oder Ordner; als Kontextmanager benutzen.
 
-    kind ist "dir" für Bildordner und "zip" für jede Datei. Ob ZIP, RAR oder
-    PDF, entscheidet der Inhalt, denn viele CBR-Dateien sind in Wahrheit ZIP.
+    kind ist "dir" für Bildordner und "zip" für jede Datei. Ob ZIP, RAR, 7-Zip
+    oder PDF, entscheidet der Inhalt, denn viele CBR-Dateien sind in Wahrheit ZIP.
     """
 
     def __init__(self, path: Path, kind: str):
@@ -69,12 +76,14 @@ class Book:
     def __enter__(self):
         if self.kind == "zip":
             try:
-                self._rar = rar.rar_version(self.path) is not None
+                self._rar = rar.archive_kind(self.path) is not None
                 self._pdf = not self._rar and pdf.is_pdf(self.path)
                 if not self._rar and not self._pdf:
                     self._zip = zipfile.ZipFile(self.path)
             except zipfile.BadZipFile as exc:
-                raise BookError("Die Datei ist beschädigt oder kein CBZ, CBR oder PDF.") from exc
+                raise BookError(
+                    "Die Datei ist beschädigt oder kein CBZ, CBR, CB7 oder PDF."
+                ) from exc
             except (zipfile.LargeZipFile, OSError, ValueError, NotImplementedError) as exc:
                 raise BookError(f"Archiv nicht lesbar: {exc}") from exc
         return self
@@ -176,9 +185,9 @@ class Book:
 
 
 class RarCache:
-    """Entpackte CBR-Dateien.
+    """Entpackte CBR- und CB7-Dateien.
 
-    Aus RAR lässt sich nicht schnell eine einzelne Seite holen. Deshalb wird
+    Aus RAR und 7-Zip lässt sich nicht schnell eine einzelne Seite holen. Deshalb wird
     das ganze Buch beim Öffnen einmal entpackt. Die am längsten nicht
     benutzten Bücher fliegen raus, sobald das Limit erreicht ist.
     """

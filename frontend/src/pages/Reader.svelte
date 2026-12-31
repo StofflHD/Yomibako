@@ -31,11 +31,14 @@
   const webtoon = $derived(settings.mode === 'webtoon');
   const bookmark = $derived(book?.bookmarks.find((m) => m.page === page));
 
+  // Aus einer Leseliste geöffnet: deren Reihenfolge gilt, und zurück geht es auch dorthin.
+  const list = Number(app.route.query.get('list')) || 0;
+
   load();
 
   async function load() {
     try {
-      const data = await api.get(`/books/${id}`);
+      const data = await api.get(`/books/${id}${list ? `?list=${list}` : ''}`);
       const asked = Number(app.route.query.get('page'));
       // Ohne Verbindung kennt nur dieses Gerät den letzten Stand.
       const place = data.offline ? getPlace(id, owner()) : undefined;
@@ -161,18 +164,18 @@
       toast(book.next.title);
       open(book.next.id);
     } else {
-      toast(t('Das war das letzte Buch dieser Serie.'));
+      toast(book.list_id ? t('Das war das letzte Buch dieser Liste.') : t('Das war das letzte Buch dieser Serie.'));
       close();
     }
   }
   function open(bookId) {
     save();
     // Ersetzen statt anhängen: „Zurück“ führt aus dem Reader zur Übersicht.
-    location.replace(`#/read/${bookId}`);
+    location.replace(`#/read/${bookId}${book.list_id ? `?list=${book.list_id}` : ''}`);
   }
   function close() {
     save();
-    location.replace(app.offline ? '#/offline' : `#/series/${book.series_id}`);
+    location.replace(app.offline ? '#/offline' : book.list_id ? `#/lists/${book.list_id}` : `#/series/${book.series_id}`);
   }
   function jump(target) {
     if (webtoon) {
@@ -349,7 +352,7 @@
           {@render image(p, width ? `aspect-ratio: ${width} / ${height}` : 'min-height: 50vh')}
         {/each}
         <div class="end">
-          <button class="primary" onclick={openNext}>{book.next ? t('Weiter: {0}', book.next.title) : t('Zurück zur Serie')}</button>
+          <button class="primary" onclick={openNext}>{book.next ? t('Weiter: {0}', book.next.title) : book.list_id ? t('Zurück zur Liste') : t('Zurück zur Serie')}</button>
         </div>
       </div>
     {:else}

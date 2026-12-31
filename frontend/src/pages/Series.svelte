@@ -2,6 +2,8 @@
   import { language, t, tr } from '../lib/i18n.svelte.js';
   import { api, coverUrl, seriesCoverUrl } from '../lib/api.js';
   import { translateMissing } from '../lib/translator.svelte.js';
+  import AddToList from '../lib/AddToList.svelte';
+  import EditSeries from '../lib/EditSeries.svelte';
   import Match from '../lib/Match.svelte';
   import { isSaved, offline, removeBooks, saveBook } from '../lib/offline.svelte.js';
   import { app, toast } from '../lib/state.svelte.js';
@@ -14,14 +16,20 @@
   load();
   async function translate() {
     await translateMissing();
-    if (series?.summary && !series.summary_de) await load();
+    if (series?.anilist_id && !series.translated) await load();
   }
   let metadata = $state(false); // AniList eingeschaltet, nur für Admins
   if (app.user.role === 'admin') api.get('/admin/metadata').then((r) => {
     metadata = r.enabled;
     if (metadata) translate();
   }, () => {});
+  const admin = app.user.role === 'admin';
   let editing = $state(false);
+  let picker = $state();
+  async function favorite() {
+    await (series.favorite ? api.delete : api.put)(`/series/${id}/favorite`);
+    series.favorite = !series.favorite;
+  }
   let original = $state(false); // Beschreibung auf Englisch
 
   const readable = $derived(series?.books.filter((b) => !b.error) ?? []);
@@ -72,9 +80,9 @@
           <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
         </p>
       {/if}
-      {#if series.summary}
-        {@const german = language() === 'de' && series.summary_de}
-        <p class="summary" lang={german && original ? 'en' : undefined}>{german && !original ? german : series.summary}</p>
+      {#if series.summary || series.summary_de}
+        {@const german = language() === 'de' && series.translated}
+        <p class="summary" lang={german && original ? 'en' : undefined}>{language() === 'de' && !(german && original) ? series.summary_de : series.summary}</p>
         {#if german}
           <p class="muted">
             {#if !original}{t('Automatisch übersetzt.')}{/if}
@@ -89,12 +97,19 @@
           </a>
         {/if}
         <button onclick={markAll}>{allRead ? t('Fortschritt zurücksetzen') : t('Alles als gelesen markieren')}</button>
-        {#if metadata}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>{t('Metadaten')}</button>{/if}
+        <button onclick={favorite} aria-pressed={!!series.favorite}>{series.favorite ? t('★ Favorit') : t('☆ Zu Favoriten')}</button>
+        <button onclick={() => picker.open()}>{t('Auf Leseliste')}</button>
+        {#if admin}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>{t('Bearbeiten')}</button>{/if}
       </div>
       {#if editing}
-        <section class="panel" aria-label={t('Metadaten')}>
-          <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; translate(); return load(); }} />
+        <section class="panel stack" aria-label={t('Serie bearbeiten')}>
+          <EditSeries {series} onchange={() => { editing = original = false; toast(t('Gespeichert.')); return load(); }} />
         </section>
+        {#if metadata}<section class="panel stack" aria-label={t('AniList')}>
+          <h2>{t('Von AniList übernehmen')}</h2>
+          <p class="muted">{t('Von Hand geänderte Angaben bleiben dabei erhalten.')}</p>
+          <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; translate(); return load(); }} />
+        </section>{/if}
       {/if}
       {#if !series.books.every((b) => b.available)}
         <p class="away">{t('Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.')}</p>
@@ -131,6 +146,8 @@
     </div>
   </div>
 {/if}
+
+{#if series}<AddToList bind:this={picker} {series} />{/if}
 
 <style>
   .link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }

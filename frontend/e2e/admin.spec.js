@@ -57,7 +57,7 @@ test('Dateien verwalten', async ({ page }) => {
   await expect(row(page, 'Neu.cbz')).toBeVisible();
 
   await page.getByLabel('Dateien zum Hochladen').setInputFiles({ name: 'kaputt.cbz', mimeType: '', buffer: Buffer.from('nix') });
-  await expect(page.getByText('Die Datei ist beschädigt oder kein CBZ, CBR oder PDF.')).toBeVisible();
+  await expect(page.getByText('Die Datei ist beschädigt oder kein CBZ, CBR, CB7 oder PDF.')).toBeVisible();
 
   await page.getByLabel('Alle auswählen').check();
   await page.getByRole('button', { name: 'Löschen' }).click();
@@ -230,9 +230,58 @@ test('Metadaten von AniList übernehmen', async ({ page, context }) => {
   await expect(page.getByText('Kursiv & mehr.')).toBeVisible();
   await expect(page.getByText('Komödie, Drama, Abgeschlossen, insgesamt 7 Bände')).toBeVisible();
   await expect(page.locator('img.cover')).toHaveAttribute('src', /series/);
-  await page.getByRole('button', { name: 'Metadaten' }).click();
+  // Die Übersetzung von Hand verbessern
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(page.getByLabel('Beschreibung')).toHaveValue(/^Deutsch: Erste Zeile/);
+  await page.getByLabel('Beschreibung').fill('Von Hand geschrieben.');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('Von Hand geschrieben.')).toBeVisible();
+  await expect(page.getByText('Automatisch übersetzt.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByLabel('Beschreibung').fill('');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('Deutsch: Kursiv & mehr.')).toBeVisible();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
   await page.getByRole('button', { name: 'AniList-Daten entfernen' }).click();
   await expect(page.getByText('Kursiv & mehr.')).toHaveCount(0);
   await page.goto('/#/admin');
   await panel.getByLabel('AniList verwenden').uncheck();
+});
+
+test('Serie von Hand bearbeiten', async ({ page }) => {
+  await login(page, '/#/admin');
+  await expect(page.getByRole('heading', { name: 'Bibliothek' })).toBeVisible();
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Zwei Inseln' }).click();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByLabel('Titel').fill('Drei Inseln');
+  await page.getByLabel('Autor').fill('Aki Beispiel');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Drei Inseln' })).toBeVisible();
+  await expect(page.getByText('Aki Beispiel')).toBeVisible();
+
+  const image = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 500, height: 750 });
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByLabel('Cover-Datei').setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
+  await expect(page.locator('img.cover')).toHaveAttribute('src', /eigen-/);
+  await expect.poll(() => page.locator('img.cover').evaluate((img) => img.naturalWidth)).toBe(400);
+
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Eigenes Cover entfernen' }).click();
+  await expect(page.locator('img.cover')).not.toHaveAttribute('src', /eigen-/);
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByLabel('Titel').fill('');
+  await page.getByLabel('Autor').fill('');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Zwei Inseln' })).toBeVisible();
+});
+
+test('Doppelte Dateien suchen', async ({ page }) => {
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Doppelte Dateien' });
+  await panel.getByRole('button', { name: 'Auf dem NAS suchen' }).click();
+  await expect(panel.getByText('Nichts doppelt.')).toBeVisible();
 });

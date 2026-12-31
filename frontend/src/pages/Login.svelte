@@ -1,7 +1,7 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
   import { api, loadUser, refreshBrowser } from '../lib/api.js';
-  import { app, toast } from '../lib/state.svelte.js';
+  import { app, hasMemory, toast } from '../lib/state.svelte.js';
   import TakeOver from '../lib/TakeOver.svelte';
 
   let username = $state('');
@@ -39,7 +39,7 @@
   {:else if !app.user.login_required}<p class="muted">{t('Zum Lesen nicht nötig. Angemeldet gilt der Lesestand deines Kontos.')}</p>{/if}
   <label>{t('Benutzername')}<input bind:value={username} autocomplete="username" autocapitalize="none" required /></label>
   <label>{t('Passwort')}<input type="password" bind:value={password} autocomplete="current-password" required /></label>
-  {#if app.user.role === 'guest' && (app.user.browser.books || app.user.browser.bookmarks)}
+  {#if app.user.role === 'guest' && hasMemory()}
     <label class="check"><input type="checkbox" bind:checked={takeOver} />
       <span>{t('Lesestand dieses Browsers in mein Konto übernehmen (')}<TakeOver browser={app.user.browser} />)</span></label>
   {/if}

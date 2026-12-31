@@ -11,20 +11,21 @@ from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, anilist, auth, backup, files, rar
+from . import __version__, access, anilist, auth, backup, edits, files, lists, rar
 from . import db as database
 from .access import allowed
 from .anilist import AniList, AniListError
 from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
 from .backup import BackupError, BackupWorker
 from .config import Config
+from .duplicates import Finder
 from .files import FileError
 from .probe import OPEN_WAIT
 from .scanner import ScanWorker, is_local, real_path
@@ -37,6 +38,7 @@ COOKIE = "yomibako_session"
 GUEST_COOKIE = "yomibako_browser"
 mimetypes.add_type("application/manifest+json", ".webmanifest")  # fehlt Python
 STATIC_DIR = Path(__file__).parent / "static"
+MAX_COVER = 20 * 1024 * 1024
 IMMUTABLE = "private, max-age=31536000, immutable"
 CSP = (
     "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:;"
@@ -245,6 +247,11 @@ def end_session(session_id: int, user: Account, db: Db):
 
 # --- Bibliothek -------------------------------------------------------------
 
+# Kennung des Covers, wenn es nicht aus dem Buch kommt; Teil der Bild-URL
+ART = """
+    CASE WHEN e.cover IS NOT NULL THEN 'eigen-' || e.cover_version
+         WHEN m.cover_url != '' THEN m.anilist_id END AS art
+"""
 BOOK_COLUMNS = f"""
     b.id, b.shelf_id AS series_id, b.path, b.title, b.position, b.page_count, b.error, b.added_at,
     b.size, b.mtime,
@@ -294,14 +301,17 @@ def get_book(db: sqlite3.Connection, user: dict, book_id: int) -> sqlite3.Row:
 
 def series_query(user: dict) -> str:
     return f"""
-    SELECT s.id, s.title, coalesce(nullif(m.writer, ''), s.writer) AS writer,
-           CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art,
+    SELECT s.id, s.title, coalesce(e.writer, nullif(m.writer, ''), s.writer) AS writer,
+           {ART},
+           EXISTS (SELECT 1 FROM favorites v WHERE v.series_id = s.id AND v.user_id = :user)
+             AS favorite,
            max(b.added_at) AS added_at, count(*) AS book_count,
            max(substr(b.path, 1, :length) = :local) AS has_local,
            sum(coalesce(p.completed, 0)) AS read_count, sum({fresh()}) AS fresh,
            max(p.updated_at) AS read_at,
            c.id AS cover_id, c.mtime, c.size
     FROM series s LEFT JOIN metadata m ON m.series_id = s.id
+    LEFT JOIN edits e ON e.series_id = s.id
     JOIN books b ON b.shelf_id = s.id AND {VISIBLE} AND {allowed(user)}
     LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = :user
     JOIN books c ON c.id = (
@@ -322,7 +332,7 @@ def list_series(
     db: Db,
     online: Online,
     q: str = "",
-    status: Literal["all", "unread", "reading", "read"] = "all",
+    status: Literal["all", "unread", "reading", "read", "favorites"] = "all",
     sort: Literal["title", "new", "recent"] = "title",
 ):
     escaped = q.strip().casefold()
@@ -333,6 +343,7 @@ def list_series(
         "unread": "read_at IS NULL",
         "reading": "read_at IS NOT NULL AND read_count < book_count",
         "read": "read_count = book_count",
+        "favorites": "favorite",
     }[status]
     order = {
         "title": "s.sort_key",
@@ -397,12 +408,16 @@ def home(user: Viewer, db: Db, online: Online):
 @api.get("/series/{series_id}")
 def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     row = db.execute(
-        "SELECT s.id, s.title, coalesce(nullif(m.writer, ''), s.writer) AS writer,"
-        " coalesce(nullif(m.summary, ''), s.summary) AS summary, m.summary_de,"
-        " m.anilist_id, m.info,"
-        " CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art"
-        " FROM series s LEFT JOIN metadata m ON m.series_id = s.id WHERE s.id = ?",
-        (series_id,),
+        f"""
+        SELECT s.id, s.title, coalesce(e.writer, nullif(m.writer, ''), s.writer) AS writer,
+               coalesce(nullif(m.summary, ''), s.summary) AS original,
+               m.summary_de AS machine_de, e.summary AS own_summary, e.summary_de AS own_summary_de,
+               m.anilist_id, m.info, e.cover IS NOT NULL AS own_cover, {ART},
+               EXISTS (SELECT 1 FROM favorites WHERE series_id = s.id AND user_id = ?) AS favorite
+        FROM series s LEFT JOIN metadata m ON m.series_id = s.id
+        LEFT JOIN edits e ON e.series_id = s.id WHERE s.id = ?
+        """,
+        (user["id"], series_id),
     ).fetchone()
     books = query_books(
         db,
@@ -413,18 +428,56 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     )
     if not row or not books:
         raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
-    return {**dict(row), "info": json.loads(row["info"] or "{}"), "books": books}
+    keys = ("id", "title", "writer", "anilist_id", "art", "favorite", "own_cover")
+    return {
+        **{key: row[key] for key in keys},
+        **edits.summaries(row),
+        "info": json.loads(row["info"] or "{}"),
+        "books": books,
+    }
+
+
+@api.put("/series/{series_id}/favorite", status_code=204)
+def add_favorite(series_id: int, user: Profile, db: Db):
+    series_books(db, user, series_id)
+    with db:
+        db.execute("INSERT OR IGNORE INTO favorites VALUES (?, ?)", (user["id"], series_id))
+
+
+@api.delete("/series/{series_id}/favorite", status_code=204)
+def remove_favorite(series_id: int, user: Profile, db: Db):
+    with db:
+        db.execute(
+            "DELETE FROM favorites WHERE user_id = ? AND series_id = ?", (user["id"], series_id)
+        )
+
+
+def series_books(db: sqlite3.Connection, user: dict, series_id: int) -> list[int]:
+    rows = db.execute(
+        f"SELECT b.id FROM books b WHERE shelf_id = ? AND {VISIBLE} AND {allowed(user)}"
+        " ORDER BY position",
+        (series_id,),
+    ).fetchall()
+    if not rows:
+        raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
+    return [r["id"] for r in rows]
 
 
 @api.get("/series/{series_id}/cover")
 def series_cover(series_id: int, request: Request, user: Viewer, db: Db):
-    """Cover von AniList; das Original bleibt als Ersatz, falls es sich nicht laden lässt."""
+    """Eigenes Cover oder das von AniList; sonst als Ersatz das vom Buch."""
     state = request.app.state
     book = db.execute(
         f"SELECT b.id FROM books b WHERE shelf_id = ? AND {VISIBLE} AND {allowed(user)}"
         " ORDER BY error IS NOT NULL, position LIMIT 1",
         (series_id,),
     ).fetchone()
+    own = db.execute(
+        "SELECT cover FROM edits WHERE series_id = ? AND cover IS NOT NULL", (series_id,)
+    ).fetchone()
+    if book and own:
+        headers = {"Cache-Control": IMMUTABLE}
+        return Response(own["cover"], media_type="image/webp", headers=headers)
     row = db.execute(
         "SELECT anilist_id, cover_url FROM metadata WHERE series_id = ? AND cover_url != ''",
         (series_id,),
@@ -522,7 +575,14 @@ def media_path(request: Request, book: sqlite3.Row) -> Path:
 
 
 @api.get("/books/{book_id}")
-def book_detail(book_id: int, request: Request, user: Viewer, db: Db):
+def book_detail(
+    book_id: int,
+    request: Request,
+    user: Viewer,
+    db: Db,
+    list_id: Annotated[int | None, Query(alias="list")] = None,
+):
+    """Mit list folgt auf das Buch das nächste der Leseliste statt der Serie."""
     book = get_book(db, user, book_id)
     if book["error"]:
         raise HTTPException(422, f"Dieses Buch kann nicht geöffnet werden. {book['error']}")
@@ -555,14 +615,17 @@ def book_detail(book_id: int, request: Request, user: Viewer, db: Db):
         ).fetchone()
         return dict(row) if row else None
 
+    around = lists.neighbours(db, user, list_id, book_id) if list_id else None
+    before, after = around or (neighbour("<", "DESC"), neighbour(">", "ASC"))
     return {
         **query_books(db, user, True, "b.id = :id", id=book_id)[0],
         "dimensions": json.loads(dimensions),
         "settings": {**dict(settings), "crop": bool(settings["crop"])} if settings else None,
         "solo": json.loads(solo["solo"]) if solo else [],
         "default_direction": series["direction"] or "rtl",
-        "previous": neighbour("<", "DESC"),
-        "next": neighbour(">", "ASC"),
+        "previous": before,
+        "next": after,
+        "list_id": list_id if around else None,
         "bookmarks": [
             dict(r)
             for r in db.execute(
@@ -580,7 +643,7 @@ def open_book(request: Request, book: sqlite3.Row, whole: bool = True) -> Book:
     online = is_local(book["path"]) or request.app.state.scanner.probe.online(OPEN_WAIT)
     if not online or not path.exists():
         raise HTTPException(503, "Dieses Buch ist gerade nicht erreichbar. Ist das NAS an?")
-    if whole and book["kind"] == "zip" and rar.rar_version(path):
+    if whole and book["kind"] == "zip" and rar.archive_kind(path):
         cache = request.app.state.rar_cache
         return cache.open(f"{book['id']}-{version(book)}", path, json.loads(book["pages"]))
     return Book(path, book["kind"])
@@ -737,6 +800,99 @@ def delete_bookmark(bookmark_id: int, user: Profile, db: Db):
         db.execute("DELETE FROM bookmarks WHERE id = ? AND user_id = ?", (bookmark_id, user["id"]))
 
 
+# --- Leselisten --------------------------------------------------------------
+
+
+class ListName(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class ListBooks(BaseModel):
+    ids: list[int] = Field(max_length=5000)
+
+
+class ListAddition(BaseModel):
+    """Ein Buch oder alle Bücher einer Serie."""
+
+    book_id: int | None = None
+    series_id: int | None = None
+
+
+def list_name(body: ListName) -> str:
+    if name := body.name.strip():
+        return name
+    raise HTTPException(400, "Die Liste braucht einen Namen.")
+
+
+def get_list(db: sqlite3.Connection, user: dict, list_id: int) -> dict:
+    if row := lists.find(db, user, list_id):
+        return dict(row)
+    raise HTTPException(404, "Diese Leseliste gibt es nicht (mehr).")
+
+
+@api.get("/lists")
+def all_lists(user: Viewer, db: Db):
+    return lists.overview(db, user)
+
+
+@api.post("/lists", status_code=201)
+def create_list(body: ListName, user: Profile, db: Db):
+    with db:
+        cursor = db.execute(
+            "INSERT INTO lists (user_id, name) VALUES (?, ?)", (user["id"], list_name(body))
+        )
+    return {"id": cursor.lastrowid}
+
+
+@api.get("/lists/{list_id}")
+def show_list(list_id: int, user: Viewer, db: Db, online: Online):
+    books = query_books(
+        db,
+        user,
+        online,
+        "b.hidden_by IS NULL AND b.id IN (SELECT book_id FROM list_books WHERE list_id = :list)"
+        " ORDER BY (SELECT position FROM list_books WHERE list_id = :list AND book_id = b.id)",
+        list=list_id,
+    )
+    return {**get_list(db, user, list_id), "books": books}
+
+
+@api.patch("/lists/{list_id}", status_code=204)
+def rename_list(list_id: int, body: ListName, user: Profile, db: Db):
+    get_list(db, user, list_id)
+    with db:
+        db.execute("UPDATE lists SET name = ? WHERE id = ?", (list_name(body), list_id))
+
+
+@api.delete("/lists/{list_id}", status_code=204)
+def delete_list(list_id: int, user: Profile, db: Db):
+    with db:
+        db.execute("DELETE FROM lists WHERE id = ? AND user_id = ?", (list_id, user["id"]))
+
+
+@api.post("/lists/{list_id}/books")
+def add_to_list(list_id: int, body: ListAddition, user: Profile, db: Db):
+    get_list(db, user, list_id)
+    if body.series_id is not None:
+        books = series_books(db, user, body.series_id)
+    else:
+        books = [get_book(db, user, body.book_id or 0)["id"]]
+    return {"added": lists.add(db, list_id, books)}
+
+
+@api.put("/lists/{list_id}/books", status_code=204)
+def reorder_list(list_id: int, body: ListBooks, user: Profile, db: Db):
+    get_list(db, user, list_id)
+    lists.reorder(db, list_id, body.ids)
+
+
+@api.delete("/lists/{list_id}/books/{book_id}", status_code=204)
+def remove_from_list(list_id: int, book_id: int, user: Profile, db: Db):
+    get_list(db, user, list_id)
+    with db:
+        db.execute("DELETE FROM list_books WHERE list_id = ? AND book_id = ?", (list_id, book_id))
+
+
 # --- Verwaltung -------------------------------------------------------------
 
 
@@ -849,6 +1005,54 @@ def change_lock(lock_id: int, body: LockUsers, admin: Admin, db: Db):
 def remove_lock(lock_id: int, admin: Admin, db: Db):
     with db:
         db.execute("DELETE FROM locks WHERE id = ?", (lock_id,))
+
+
+# --- Serien bearbeiten -------------------------------------------------------
+
+
+class SeriesEdit(BaseModel):
+    title: str | None = Field(None, max_length=300)
+    writer: str | None = Field(None, max_length=300)
+    summary: str | None = Field(None, max_length=20_000)
+    summary_de: str | None = Field(None, max_length=20_000)
+
+
+def existing_series(series_id: int, db: Db) -> int:
+    if not db.execute(
+        f"SELECT 1 FROM books b WHERE shelf_id = ? AND {VISIBLE}", (series_id,)
+    ).fetchone():
+        raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
+    return series_id
+
+
+@api.patch("/admin/series/{series_id}", status_code=204)
+def edit_series(series_id: int, body: SeriesEdit, admin: Admin, db: Db):
+    existing_series(series_id, db)
+    edits.save(db, series_id, body.model_dump(exclude_unset=True))
+
+
+@api.put("/admin/series/{series_id}/cover", status_code=204)
+async def upload_cover(series_id: int, request: Request, admin: Admin):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_COVER:
+            raise HTTPException(413, "Das Bild ist zu groß. Erlaubt sind 20 MB.")
+    await run_in_threadpool(store_cover, request.app.state.config, series_id, bytes(raw))
+
+
+def store_cover(config: Config, series_id: int, raw: bytes) -> None:
+    image = make_cover(raw, 400)
+    db = database.connect(config.db_path)
+    try:
+        edits.save_cover(db, existing_series(series_id, db), image)
+    finally:
+        db.close()
+
+
+@api.delete("/admin/series/{series_id}/cover", status_code=204)
+def reset_cover(series_id: int, admin: Admin, db: Db):
+    edits.save_cover(db, existing_series(series_id, db), None)
 
 
 # --- Metadaten von AniList ---------------------------------------------------
@@ -997,6 +1201,16 @@ def delete_missing(body: Purge, request: Request, admin: Admin, db: Db):
         state.rar_cache.forget(book_id)
         for old in state.config.cover_dir.glob(f"{book_id}-*.webp"):
             old.unlink(missing_ok=True)
+
+
+@api.get("/admin/duplicates")
+def show_duplicates(request: Request, admin: Admin, db: Db):
+    return request.app.state.duplicates.result(db)
+
+
+@api.post("/admin/duplicates", status_code=202)
+def find_duplicates(request: Request, admin: Admin):
+    request.app.state.duplicates.start()
 
 
 # --- Sicherung --------------------------------------------------------------
@@ -1201,6 +1415,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     )
     app.state.config = config
     app.state.scanner = ScanWorker(config)
+    app.state.duplicates = Finder(config, app.state.scanner.probe)
     app.state.backups = BackupWorker(config)
     app.state.anilist = AniList(config.anilist_url)
     app.state.limiter = auth.LoginLimiter()

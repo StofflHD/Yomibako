@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: Version 0.16.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.17.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 
@@ -8,13 +8,8 @@ Stand: Version 0.16.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine.
 - [ ] **Fehlende Bände anzeigen**, etwa „Band 4 fehlt“
 - [ ] **Serien ausblenden**, auch unter „Als Nächstes“
 - [ ] **Papierkorb** für gelöschte lokale Dateien
-- [ ] **Metadaten bearbeiten:** Titel, Autor, Beschreibung und Cover im Browser ändern
 - [ ] **Lesefortschritt zu AniList übertragen**, standardmäßig aus
 - [ ] **OPDS und Mihon-Anbindung**, um in anderen Apps zu lesen
-- [ ] **Leselisten** und Favoriten
-- [ ] **Doppelte Dateien** auf dem NAS finden. Kopien zwischen NAS und lokalem Ordner werden schon zusammengefasst.
-- [ ] **Englische Oberfläche**
-- [ ] **CB7** (7-Zip-Archive)
 
 ## Bewusst nicht geplant
 

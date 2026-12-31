@@ -32,8 +32,8 @@ async function request(method, path, body, options = {}, retry = true) {
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { 'X-Yomibako': '1', ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify(body),
+      headers: { 'X-Yomibako': '1', ...(body && !(body instanceof Blob) && { 'Content-Type': 'application/json' }) },
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
       ...options,
     });
   } catch {
@@ -96,6 +96,7 @@ export const api = {
   get: read,
   post: (path, body) => write('POST', path, body),
   put: (path, body, options) => write('PUT', path, body, options),
+  upload: (path, file) => write('PUT', path, file),
   patch: (path, body) => write('PATCH', path, body),
   delete: (path) => write('DELETE', path),
 };

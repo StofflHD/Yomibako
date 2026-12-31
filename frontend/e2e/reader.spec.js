@@ -232,3 +232,46 @@ test('Helligkeit und Sepia gelten auf diesem Gerät', async ({ page }) => {
   await page.keyboard.press('s');
   await expect(page.locator('.sepia')).toHaveCount(0);
 });
+
+test('Favoriten und Leselisten', async ({ page }) => {
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Bergwacht' }).click();
+  await page.getByRole('button', { name: 'Zu Favoriten' }).click();
+  await expect(page.getByRole('button', { name: '★ Favorit' })).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Auf Leseliste' }).click();
+  await dialog.getByLabel('Was').selectOption('Band 3');
+  await dialog.getByLabel('Name der Liste').fill('Urlaub');
+  await dialog.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.getByText('Zu „Urlaub“ hinzugefügt.')).toBeVisible();
+
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Nachtzug Nord' }).click();
+  await page.getByRole('button', { name: 'Auf Leseliste' }).click();
+  await dialog.getByRole('button', { name: 'Hinzufügen' }).click();
+
+  await page.goto('/#/lists');
+  await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nachtzug Nord' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Urlaub' }).click();
+  await expect(page.locator('ol li')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Nachtzug Nord, Band 3 entfernen' }).click();
+  await page.getByRole('button', { name: 'Nachtzug Nord, Band 1 nach oben' }).click();
+  await expect(page.locator('ol li')).toHaveText([/Nachtzug Nord\s+Band 1/, /Bergwacht\s+Band 3/, /Nachtzug Nord\s+Band 2/]);
+
+  // Am Bandende geht es in der Liste weiter, danach zurück zu ihr.
+  await page.getByRole('link', { name: 'Lesen', exact: true }).click();
+  await expect(pageImage(page, 1)).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(pageImage(page, 12)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveTitle(/Bergwacht/);
+  await expect(page).toHaveURL(/list=/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#\/lists\/\d+$/);
+
+  page.on('dialog', (question) => question.accept());
+  await page.getByRole('button', { name: 'Liste löschen' }).click();
+  await expect(page.getByText('Eine Leseliste reiht')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Urlaub' })).toHaveCount(0);
+});

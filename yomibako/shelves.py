@@ -10,6 +10,7 @@ import sqlite3
 from collections import defaultdict
 from pathlib import PurePosixPath
 
+from . import edits
 from .archive import natural_key
 
 # So beginnen in der Datenbank Pfade aus dem lokalen Ordner (Uploads).
@@ -42,7 +43,7 @@ def arrange(db: sqlite3.Connection) -> None:
         db.execute("BEGIN IMMEDIATE")
         books = db.execute(
             "SELECT b.id, b.series_id, b.shelf_id, b.hidden_by, b.path, b.title, b.position,"
-            " b.page_count, b.error, b.added_at, s.title AS series"
+            " b.page_count, b.error, b.added_at, s.folder_title AS series"
             " FROM books b JOIN series s ON s.id = b.series_id WHERE NOT b.missing"
         ).fetchall()
         remote = defaultdict(set)
@@ -74,6 +75,18 @@ def arrange(db: sqlite3.Connection) -> None:
                     " FROM metadata WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
+                db.execute(
+                    "INSERT OR IGNORE INTO edits"
+                    " SELECT ?, title, writer, summary, summary_de, cover, cover_version"
+                    " FROM edits WHERE series_id = ?",
+                    (shelf, book["shelf_id"]),
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO favorites"
+                    " SELECT user_id, ? FROM favorites WHERE series_id = ?",
+                    (shelf, book["shelf_id"]),
+                )
+                edits.apply(db, shelf)
         for group in shelves.values():
             arrange_shelf(db, group)
 
@@ -111,7 +124,7 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
 
 
 def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
-    """Gibt Fortschritt, Lesezeichen und Seitenpaare an die andere Kopie weiter."""
+    """Gibt Fortschritt, Lesezeichen, Seitenpaare und Listenplätze an die andere Kopie weiter."""
     db.execute(
         "INSERT INTO progress"
         " (user_id, book_id, page, completed, updated_at, hidden, started_at)"
@@ -132,7 +145,8 @@ def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
         " WHERE book_id = ?",
         (target, source),
     )
-    for table in ("progress", "bookmarks", "book_settings"):
+    db.execute("UPDATE OR IGNORE list_books SET book_id = ? WHERE book_id = ?", (target, source))
+    for table in ("progress", "bookmarks", "book_settings", "list_books"):
         db.execute(f"DELETE FROM {table} WHERE book_id = ?", (source,))
 
 

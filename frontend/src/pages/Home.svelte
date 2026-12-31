@@ -81,7 +81,7 @@
       <section class="stack">
         <h1>{t('Noch keine Mangas')}</h1>
         {#if app.user.role === 'admin'}
-          <p>{t('Lade unter „Dateien“ Bücher hoch oder lege CBZ, CBR, PDF und Bildordner in den Medienordner.')}</p>
+          <p>{t('Lade unter „Dateien“ Bücher hoch oder lege CBZ, CBR, CB7, PDF und Bildordner in den Medienordner.')}</p>
           <a class="button" href="#/files" style="justify-self: start">{t('Zu den Dateien')}</a>
         {:else}
           <p>{t('Sobald Mangas im Medienordner liegen, erscheinen sie hier.')}</p>

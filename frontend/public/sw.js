@@ -87,7 +87,8 @@ async function detail(event, id) {
     headers.set('X-Yomibako-Offline', '1');
     return new Response(saved.body, { headers });
   }
-  if (response.ok) event.waitUntil(refresh(cache, path, saved.clone(), response.clone()));
+  // Mit ?list= stehen dort die Nachbarn aus der Leseliste statt aus der Serie.
+  if (response.ok && !new URL(request.url).search) event.waitUntil(refresh(cache, path, saved.clone(), response.clone()));
   return response;
 }
 

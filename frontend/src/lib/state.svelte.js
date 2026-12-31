@@ -3,6 +3,9 @@ export const app = $state({ user: null, offline: false, install: null, toast: ''
 /** Wem ein auf dem Gerät gemerkter Lesestand gehört. */
 export const owner = () => (app.user.role === 'guest' ? 'guest' : app.user.id);
 
+/** Ob sich dieser Browser ohne Anmeldung etwas gemerkt hat, das sich übernehmen lässt. */
+export const hasMemory = () => Object.values(app.user.browser).some(Boolean);
+
 function parse() {
   const [path, query = ''] = location.hash.slice(1).split('?');
   const [page = '', id = ''] = path.split('/').filter(Boolean);
