@@ -71,7 +71,9 @@ class Book:
                 self._rar = rar.rar_version(self.path) is not None
                 if not self._rar:
                     self._zip = zipfile.ZipFile(self.path)
-            except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError) as exc:
+            except zipfile.BadZipFile as exc:
+                raise BookError("Die Datei ist beschädigt oder kein CBZ/CBR-Archiv.") from exc
+            except (zipfile.LargeZipFile, OSError, ValueError, NotImplementedError) as exc:
                 raise BookError(f"Archiv nicht lesbar: {exc}") from exc
         return self
 
@@ -168,6 +170,10 @@ class RarCache:
                     self._extract(path, target, len(names))
         os.utime(target)
         return CachedBook(target, names)
+
+    def forget(self, book_id: int) -> None:
+        for old in self.directory.glob(f"{book_id}-*"):
+            shutil.rmtree(old, ignore_errors=True)
 
     def _extract(self, path: Path, target: Path, expected: int) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)

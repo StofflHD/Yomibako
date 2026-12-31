@@ -1,4 +1,4 @@
-"""Gleicht den Medienordner mit der Datenbank ab.
+"""Gleicht die Medienordner mit der Datenbank ab.
 
 Regeln:
 - Ein Archiv (CBZ, CBR, ZIP, RAR) oder ein Ordner mit Bildern ist ein Buch.
@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from . import db as database
@@ -31,6 +31,11 @@ from .archive import (
     natural_key,
 )
 from .config import Config
+
+# So beginnen in der Datenbank Pfade aus dem lokalen Ordner (Uploads). Im
+# normalen Medienordner werden Namen mit @ übersprungen, es gibt also keine
+# Verwechslung.
+LOCAL = "@lokal/"
 
 log = logging.getLogger("yomibako.scanner")
 
@@ -99,26 +104,46 @@ def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
 
 def series_path(book_path: str) -> str:
     parent = str(PurePosixPath(book_path).parent)
-    return book_path if parent == "." else parent
+    return book_path if parent in (".", LOCAL.rstrip("/")) else parent
 
 
-def scan(db: sqlite3.Connection, root: Path, retry_broken: bool = False) -> dict:
-    """Mit retry_broken werden auch unveränderte, bisher unlesbare Bücher neu geprüft."""
+def is_local(path: str) -> bool:
+    return path.startswith(LOCAL)
+
+
+def real_path(config: Config, path: str) -> Path:
+    if is_local(path):
+        return config.upload_dir / path.removeprefix(LOCAL)
+    return config.media_dir / path
+
+
+def scan(
+    db: sqlite3.Connection, root: Path, retry_broken: bool = False, local: bool = False
+) -> dict:
+    """Gleicht einen Medienordner ab; Bücher aus dem jeweils anderen bleiben unberührt.
+
+    Mit retry_broken werden auch unveränderte, bisher unlesbare Bücher neu geprüft.
+    """
+    prefix = LOCAL if local else ""
     started = time.time()
     if not root.is_dir():
         raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
     found, failed = walk(root)
-    known = {r["path"]: r for r in db.execute("SELECT * FROM books")}
+    found = {prefix + p: replace(f, path=prefix + p) for p, f in found.items()}
+    known = {
+        r["path"]: r for r in db.execute("SELECT * FROM books") if is_local(r["path"]) == local
+    }
     visible = {path for path, row in known.items() if not row["missing"]}
 
     # Ein leerer Mountpoint bedeutet fast immer: NAS nicht verbunden.
-    if not found and visible:
+    # Der lokale Ordner darf leer werden, wenn alle Uploads gelöscht sind.
+    if not found and visible and not local:
         raise RuntimeError(
             "Der Medienordner ist leer oder nicht lesbar. Die Bibliothek bleibt unverändert."
         )
 
     def unreadable(path: str) -> bool:
-        return any(not f or path == f or path.startswith(f + "/") for f in failed)
+        return any(not f or path == prefix + f or path.startswith(f"{prefix}{f}/") for f in failed)
 
     gone = {p: r for p, r in known.items() if p not in found and not unreadable(p)}
     new = [f for p, f in found.items() if p not in known]
@@ -148,7 +173,7 @@ def scan(db: sqlite3.Connection, root: Path, retry_broken: bool = False) -> dict
                 stats["added"] += 1
             continue
         old = row or renamed.get(path)
-        content = inspect(root / path, item.kind)
+        content = inspect(root / path.removeprefix(prefix), item.kind)
         with db:
             # Wurde der ganze Serienordner umbenannt, behält die Serie ihre
             # Identität und damit die Reader-Einstellungen.
@@ -197,7 +222,11 @@ def scan(db: sqlite3.Connection, root: Path, retry_broken: bool = False) -> dict
     stats["errors"] = db.execute(
         "SELECT count(*) FROM books WHERE error IS NOT NULL AND NOT missing"
     ).fetchone()[0]
-    stats |= {"total": len(found), "unreadable": failed, "seconds": round(time.time() - started, 1)}
+    stats |= {
+        "total": len(found),
+        "unreadable": [str(root / f) for f in failed],
+        "seconds": round(time.time() - started, 1),
+    }
     return stats
 
 
@@ -287,6 +316,11 @@ def sort_key(title: str) -> str:
     )
 
 
+def combine(results: list[dict]) -> dict:
+    total = {k: sum(r[k] for r in results) for k in ("added", "changed", "removed", "total")}
+    return {**total, "unreadable": [path for r in results for path in r["unreadable"]]}
+
+
 class ScanWorker:
     """Ein Hintergrund-Thread, der regelmäßig oder auf Zuruf scannt.
 
@@ -297,6 +331,7 @@ class ScanWorker:
     def __init__(self, config: Config):
         self.config = config
         self.status = {"running": False, "finished_at": None, "result": None, "error": None}
+        self._local_lock = threading.Lock()
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
 
@@ -313,6 +348,22 @@ class ScanWorker:
         self.status = {**self.status, "running": True}
         self._wake.set()
 
+    def scan_local(self, retry_broken: bool = False) -> dict:
+        """Liest nur den lokalen Ordner ein, ohne auf das NAS zu warten."""
+        with self._local_lock:
+            db = database.connect(self.config.db_path)
+            try:
+                return scan(db, self.config.upload_dir, retry_broken, local=True)
+            finally:
+                db.close()
+
+    def _scan_media(self, retry_broken: bool) -> dict:
+        db = database.connect(self.config.db_path)
+        try:
+            return scan(db, self.config.media_dir, retry_broken)
+        finally:
+            db.close()
+
     def _run(self) -> None:
         while True:
             # Beim Start und auf Zuruf auch defekte Bücher neu prüfen: Nach einem
@@ -322,19 +373,20 @@ class ScanWorker:
             if self._stop.is_set():
                 return
             self.status = {**self.status, "running": True}
-            result, error = None, None
-            try:
-                db = database.connect(self.config.db_path)
+            results, errors = [], []
+            # Erst lokal: Ein hängendes NAS soll Uploads nicht aufhalten.
+            for run in (self.scan_local, self._scan_media):
                 try:
-                    result = scan(db, self.config.media_dir, retry_broken=requested)
-                finally:
-                    db.close()
-            except Exception as exc:
-                log.exception("Scan fehlgeschlagen")
-                error = str(exc)
+                    results.append(run(requested))
+                except RuntimeError as exc:
+                    log.warning("%s", exc)
+                    errors.append(str(exc))
+                except Exception as exc:
+                    log.exception("Scan fehlgeschlagen")
+                    errors.append(str(exc))
             self.status = {
                 "running": self._wake.is_set(),
                 "finished_at": time.time(),
-                "result": result or self.status["result"],
-                "error": error,
+                "result": combine(results) if results else self.status["result"],
+                "error": " ".join(errors) or None,
             }

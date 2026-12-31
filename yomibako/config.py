@@ -24,6 +24,11 @@ class Config:
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", "127.0.0.1"))
 
     @property
+    def upload_dir(self) -> Path:
+        """Zweiter Medienordner auf der Platte des Containers, unabhängig vom NAS."""
+        return Path(_env("UPLOAD_DIR", str(self.data_dir / "uploads")))
+
+    @property
     def db_path(self) -> Path:
         return self.data_dir / "yomibako.db"
 

@@ -14,6 +14,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Mehrere Benutzer:** eigene Konten mit Lesefortschritt und Lesezeichen samt Notizen. Der Admin legt sie an, eine offene Registrierung gibt es nicht.
 - **Weiterlesen:** auf jedem Gerät an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
+- **Upload:** Der Admin kann Dateien im Browser hochladen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
 Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. PDF geht noch nicht.
@@ -84,6 +85,16 @@ pct set 120 -mp0 /pfad/auf/dem/host/manga,mp=/mnt/manga,ro=1 && pct reboot 120
 chmod -R o+rX /pfad/auf/dem/host/manga
 ```
 
+### Hochladen ohne NAS
+
+In der Verwaltung lassen sich CBZ, CBR, ZIP und RAR hochladen und wieder löschen. Sie liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+
+```bash
+pct resize 120 rootfs +10G
+```
+
+Hinter einem Reverse Proxy muss dieser große Dateien durchlassen, bei nginx zum Beispiel mit `client_max_body_size 0;`.
+
 ### Einstellungen
 
 Alle Einstellungen stehen kommentiert in `/etc/yomibako.env`. Danach neu starten:
@@ -94,10 +105,10 @@ systemctl restart yomibako
 
 ### Sichern
 
-Fortschritt, Lesezeichen und Konten liegen in `/var/lib/yomibako`:
+Fortschritt, Lesezeichen und Konten liegen in `/var/lib/yomibako`, ebenso die Uploads:
 
 ```bash
-systemctl stop yomibako && tar czf /root/yomibako-backup.tar.gz -C /var/lib yomibako; systemctl start yomibako
+systemctl stop yomibako && tar czf /root/yomibako-backup.tar.gz --exclude=yomibako/cbr -C /var/lib yomibako; systemctl start yomibako
 ```
 
 ### Ohne Setup-Skript

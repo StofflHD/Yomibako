@@ -1,6 +1,7 @@
 <script>
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.js';
+  import Uploads from '../lib/Uploads.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
   let users = $state([]);
@@ -65,7 +66,7 @@
         <h2>Bibliothek</h2>
         <button onclick={startScan} disabled={scan.running}>{scan.running ? 'Scan läuft …' : 'Jetzt scannen'}</button>
       </div>
-      <p>Medienordner: <code>{scan.media_dir}</code></p>
+      <p>Medienordner: <code>{scan.media_dir}</code><br />Lokaler Ordner: <code>{scan.upload_dir}</code></p>
       {#if scan.error}<p class="error" role="alert">{scan.error}</p>{/if}
       {#if scan.result && scan.finished_at}
         <p class="muted">
@@ -76,7 +77,7 @@
       {#if scan.result?.unreadable.length}
         <div>
           <p class="error">Diese Ordner darf Yomibako nicht lesen. Prüfe die Dateirechte:</p>
-          <ul class="list">{#each scan.result.unreadable as path (path)}<li><code>{path || scan.media_dir}</code></li>{/each}</ul>
+          <ul class="list">{#each scan.result.unreadable as path (path)}<li><code>{path}</code></li>{/each}</ul>
         </div>
       {/if}
       {#if scan.broken.length}
@@ -88,6 +89,8 @@
       <p class="muted">Yomibako {scan.version}</p>
     </section>
   {/if}
+
+  <Uploads />
 
   <section class="panel">
     <h2>Benutzer</h2>

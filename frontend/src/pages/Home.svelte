@@ -44,7 +44,7 @@
       <section class="stack">
         <h1>Noch keine Mangas</h1>
         {#if app.user.role === 'admin'}
-          <p>Lege CBZ-Dateien oder Bildordner in den Medienordner. In der Verwaltung siehst du den Pfad und den Stand des Scans.</p>
+          <p>Lade in der Verwaltung Dateien hoch oder lege CBZ, CBR und Bildordner in den Medienordner.</p>
           <a class="button" href="#/admin" style="justify-self: start">Zur Verwaltung</a>
         {:else}
           <p>Sobald Mangas im Medienordner liegen, erscheinen sie hier.</p>

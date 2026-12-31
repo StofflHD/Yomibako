@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.0
+
+- Upload in der Verwaltung, mit eigenem lokalen Ordner neben `/mnt/manga`
+- Ein ausgeschaltetes NAS hält das Einlesen der Uploads nicht auf
+
 ## 0.2.0
 
 - Einfaches Setup auf dem Proxmox-Host mit `install.sh`, dazu `--update` und `--uninstall`
