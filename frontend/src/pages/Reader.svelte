@@ -1,7 +1,8 @@
 <script>
   import { onDestroy, tick, untrack } from 'svelte';
   import { api, pageUrl } from '../lib/api.js';
-  import { buildSpreads, spreadOf } from '../lib/spreads.js';
+  import { matchPair, measure } from '../lib/crop.js';
+  import { buildSpreads, sectionStart, spreadOf } from '../lib/spreads.js';
   import { app, toast } from '../lib/state.svelte.js';
 
   let { id } = $props();
@@ -12,11 +13,13 @@
   let menu = $state(false);
   let options = $state(false);
   let zoom = $state(1);
-  let settings = $state({ mode: 'single', direction: 'rtl', fit: 'page' });
+  let settings = $state({ mode: 'single', direction: 'rtl', fit: 'page', crop: false });
+  let overview = $state(false);
+  let borders = $state({}); // gemessene Ränder je Seite; null = keine
   let failedPages = $state({});
   let stage = $state();
 
-  const spreads = $derived(book ? buildSpreads(book.dimensions, settings.mode) : []);
+  const spreads = $derived(book ? buildSpreads(book.dimensions, settings.mode, book.solo) : []);
   const index = $derived(spreadOf(spreads, page));
   const rtl = $derived(settings.direction === 'rtl');
   const webtoon = $derived(settings.mode === 'webtoon');
@@ -28,7 +31,7 @@
     try {
       const data = await api.get(`/books/${id}`);
       const asked = Number(app.route.query.get('page'));
-      settings = data.settings ?? { mode: 'single', direction: data.default_direction, fit: 'page' };
+      settings = data.settings ?? { mode: 'single', direction: data.default_direction, fit: 'page', crop: false };
       page = asked >= 1 ? Math.min(asked, data.page_count) - 1 : data.completed ? 0 : (data.page ?? 0);
       book = data;
       document.title = `${data.series_title} – ${data.title}`;
@@ -80,6 +83,50 @@
       .flatMap((i) => spreads[i] ?? [])
       .map((p) => Object.assign(new Image(), { src: pageUrl(book, p) }));
   });
+
+  // --- Ränder: sichtbare Seiten und Nachbarn messen, damit beim Blättern nichts springt ---
+  const cropping = $derived(settings.crop && !webtoon);
+  const measuring = new Set();
+  $effect(() => {
+    if (!book || !cropping) return;
+    for (const p of [index, index + 1, index + 2, index - 1].flatMap((i) => spreads[i] ?? [])) {
+      if (measuring.has(p)) continue;
+      measuring.add(p);
+      measure(pageUrl(book, p)).then((box) => (borders[p] = box), () => (borders[p] = null));
+    }
+  });
+  const crops = $derived.by(() => {
+    const spread = spreads[index] ?? [];
+    const boxes = spread.map((p) => borders[p]);
+    if (boxes.includes(undefined)) return undefined; // wird noch gemessen
+    return spread.length === 2 ? matchPair(...boxes, rtl) : boxes;
+  });
+
+  // --- Doppelseiten versetzen ---
+  async function shift() {
+    if (settings.mode !== 'double') return toast('Versetzen geht nur in der Doppelseiten-Ansicht.');
+    const start = sectionStart(book.dimensions, page);
+    if (start === null) return toast('Hier gibt es keine Doppelseiten zum Versetzen.');
+    const keep = spreads[index][0];
+    book.solo = book.solo.includes(start) ? book.solo.filter((p) => p !== start) : [...book.solo, start];
+    page = spreads[spreadOf(spreads, keep)].at(-1);
+    await api.put(`/books/${id}/solo`, { pages: book.solo });
+  }
+
+  // --- Seitenübersicht ---
+  const marked = $derived(new Set(book?.bookmarks.map((m) => m.page)));
+  function openOverview() {
+    menu = options = false;
+    overview = true;
+  }
+  function pick(target) {
+    overview = false;
+    jump(target);
+  }
+  const showCurrent = (node) => {
+    node.scrollIntoView({ block: 'center' });
+    node.focus({ preventScroll: true });
+  };
 
   // --- Blättern ---
   function show(i) {
@@ -178,6 +225,7 @@
   function onKey(event) {
     if (!book || event.ctrlKey || event.metaKey || event.altKey) return;
     const control = event.target.closest?.('input, select, button, a');
+    if (overview) return event.key === 'Escape' || event.key.toLowerCase() === 'o' ? void (overview = false) : undefined;
     if (event.key === 'Escape') return options ? (options = false) : menu ? (menu = false) : close();
     // Bedienelemente behalten ihre eigenen Tasten.
     if (control && (control.matches('input, select') || [' ', 'Enter'].includes(event.key))) return;
@@ -191,6 +239,9 @@
       End: () => jump(book.page_count - 1),
       b: toggleBookmark,
       f: fullscreen,
+      o: openOverview,
+      r: () => webtoon ? toast('Im Webtoon-Modus bleiben die Ränder stehen.') : change({ crop: !settings.crop }),
+      v: shift,
       m: () => (menu = !menu),
       '+': () => setZoom(zoom + 0.25),
       '-': () => setZoom(zoom - 0.25),
@@ -255,6 +306,22 @@
   {/if}
 {/snippet}
 
+{#snippet thumb(p)}
+  <img src="/api/books/{book.id}/thumbs/{p}?v={book.version}" alt="Zu Seite {p + 1}" loading="lazy" />
+  <span aria-hidden="true">{p + 1}</span>
+  {#if marked.has(p)}<span class="mark">Gemerkt</span>{/if}
+{/snippet}
+
+{#snippet cropped(p, box, align)}
+  <!-- SVG statt CSS: zeigt überall nur den Ausschnitt und verhält sich sonst wie ein Bild. -->
+  <svg
+    role="img" aria-label="Seite {p + 1}" data-page={p} preserveAspectRatio="{align}YMid"
+    viewBox="{box.left * box.width} {box.top * box.height} {(1 - box.left - box.right) * box.width} {(1 - box.top - box.bottom) * box.height}"
+  >
+    <image href={pageUrl(book, p)} width={box.width} height={box.height} />
+  </svg>
+{/snippet}
+
 {#if error}
   <main class="message"><p>{error}</p><a class="button" href="#/library">Zur Bibliothek</a></main>
 {:else if book}
@@ -275,12 +342,36 @@
       </div>
     {:else}
       <div class={['view', { pair: spreads[index].length === 2 }]} dir={settings.direction}>
-        {#each spreads[index] as p (p)}{@render image(p)}{/each}
+        {#if !cropping || crops}
+          {#each spreads[index] as p, i (p)}
+            {@const box = cropping && crops[i]}
+            {#if box}{@render cropped(p, box, spreads[index].length === 1 ? 'xMid' : (i === 0) === rtl ? 'xMin' : 'xMax')}
+            {:else}{@render image(p)}{/if}
+          {/each}
+        {/if}
       </div>
     {/if}
   </div>
 
-  {#if !menu}
+  {#if overview}
+    <div class="overview" role="dialog" aria-modal="true" aria-label="Seitenübersicht">
+      <div class="bar top">
+        <div class="title"><strong>Seiten</strong><span>{book.title}</span></div>
+        <button onclick={() => (overview = false)}>Schließen</button>
+      </div>
+      <ol dir={webtoon ? 'ltr' : settings.direction}>
+        {#each book.dimensions as [width, height], p (p)}
+          <li class={{ wide: width > height }}>
+            {#if spreads[index].includes(p)}
+              <button {@attach p === spreads[index][0] && showCurrent} aria-current="page" onclick={() => pick(p)}>{@render thumb(p)}</button>
+            {:else}
+              <button onclick={() => pick(p)}>{@render thumb(p)}</button>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+    </div>
+  {:else if !menu}
     <button class="open-menu" onclick={() => (menu = true)}>Menü</button>
   {:else}
     <div class="bar top">
@@ -310,6 +401,13 @@
               <option value="width">Volle Breite</option>
             </select>
           </label>
+          <label>Ränder
+            <select value={settings.crop ? 'crop' : 'keep'} disabled={webtoon} onchange={(e) => change({ crop: e.currentTarget.value === 'crop' })}>
+              <option value="keep">Behalten</option>
+              <option value="crop">Abschneiden</option>
+            </select>
+          </label>
+          {#if settings.mode === 'double'}<button onclick={shift}>Um eine Seite versetzen</button>{/if}
           <div class="zoom">
             <button onclick={() => setZoom(zoom - 0.25)} aria-label="Verkleinern">−</button>
             <span>{Math.round(zoom * 100)} %</span>
@@ -328,6 +426,7 @@
       <div class="actions">
         <button disabled={!book.previous} onclick={() => open(book.previous.id)}>Voriges</button>
         <button onclick={() => (options = !options)} aria-expanded={options}>Ansicht</button>
+        <button onclick={openOverview}>Seiten</button>
         {#if document.fullscreenEnabled}<button onclick={fullscreen}>Vollbild</button>{/if}
         <button disabled={!book.next} onclick={() => open(book.next.id)}>Nächstes</button>
       </div>
@@ -342,12 +441,12 @@
     touch-action: manipulation; user-select: none; -webkit-user-select: none;
   }
   .view { display: flex; min-width: 100%; min-height: 100%; width: fit-content; }
-  .view img { margin: auto; object-fit: contain; width: calc(100vw * var(--zoom)); height: calc(100dvh * var(--zoom)); }
-  .view.pair img { width: calc(50vw * var(--zoom)); margin: auto 0; }
+  .view :is(img, svg) { display: block; flex: none; margin: auto; object-fit: contain; width: calc(100vw * var(--zoom)); height: calc(100dvh * var(--zoom)); }
+  .view.pair :is(img, svg) { width: calc(50vw * var(--zoom)); margin: auto 0; }
   /* Beide Seiten zur Mitte hin ausrichten, damit kein Spalt entsteht. */
   .view.pair[dir='rtl'] img:first-child, .view.pair[dir='ltr'] img:last-child { object-position: left; }
   .view.pair[dir='rtl'] img:last-child, .view.pair[dir='ltr'] img:first-child { object-position: right; }
-  .width .view img { height: auto; }
+  .width .view :is(img, svg) { height: auto; }
   .strip { width: calc(min(100vw, 800px) * var(--zoom)); margin: 0 auto; }
   .strip img { width: 100%; height: auto; }
   .end { padding: 48px 16px 120px; text-align: center; }
@@ -359,6 +458,17 @@
   }
   .open-menu:focus-visible { opacity: 1; }
 
+  .overview { position: fixed; inset: 0; overflow: auto; background: #0b0c0d; color: #eceeee; }
+  .overview .bar { position: sticky; z-index: 1; }
+  ol { list-style: none; margin: 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+  li.wide { grid-column: span 2; }
+  li button { position: relative; display: grid; gap: 4px; width: 100%; height: 100%; padding: 4px; background: none; color: #a0a8ac; border: 2px solid transparent; font-variant-numeric: tabular-nums; }
+  li button:hover { border-color: #4a5156; }
+  li button[aria-current] { border-color: #ff7a63; color: #eceeee; }
+  li img { width: 100%; aspect-ratio: 2 / 3; object-fit: contain; background: #1c1f22; font-size: 0.8rem; }
+  li.wide img { aspect-ratio: 4 / 3; }
+  .mark { position: absolute; top: 8px; right: 8px; padding: 1px 6px; border-radius: 4px; background: #ff7a63; color: #1d0905; font-size: 0.75rem; }
+
   .bar { position: fixed; left: 0; right: 0; background: #1c1f22; color: #eceeee; padding: 10px 14px; }
   .bar button, .bar select { background: #2a2e32; color: #eceeee; border-color: #4a5156; }
   .bar label { color: #a0a8ac; }
@@ -367,13 +477,14 @@
   .title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title span { color: #a0a8ac; font-size: 0.9rem; }
   .bar button[aria-pressed='true'] { background: #ff7a63; border-color: #ff7a63; color: #1d0905; }
-  .bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+  .bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .bottom > div { width: min(100%, 760px); margin: 0 auto; }
   .slider { display: flex; gap: 14px; align-items: center; font-variant-numeric: tabular-nums; }
   .slider input { flex: 1; padding: 0; border: 0; background: none; accent-color: #ff7a63; }
   .actions { display: flex; gap: 8px; }
-  .actions button { flex: 1; padding: 0 6px; }
-  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; }
+  .actions button { flex: 1 1 auto; min-width: 0; padding: 0 6px; }
+  @media (max-width: 480px) { .actions { gap: 5px; } .actions button { font-size: 0.82rem; padding: 0 3px; } }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
   .options select { width: 100%; }
   .zoom { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
   .message { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100dvh; padding: 20px; text-align: center; }

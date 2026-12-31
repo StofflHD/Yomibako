@@ -47,7 +47,8 @@ def arrange(db: sqlite3.Connection) -> None:
                 db.execute("UPDATE books SET shelf_id = ? WHERE id = ?", (shelf, book["id"]))
                 db.execute(
                     "INSERT OR IGNORE INTO series_settings"
-                    " SELECT user_id, ?, mode, direction, fit FROM series_settings"
+                    " (user_id, series_id, mode, direction, fit, crop)"
+                    " SELECT user_id, ?, mode, direction, fit, crop FROM series_settings"
                     " WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
@@ -83,7 +84,7 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
 
 
 def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
-    """Gibt Fortschritt und Lesezeichen an die andere Kopie weiter."""
+    """Gibt Fortschritt, Lesezeichen und Seitenpaare an die andere Kopie weiter."""
     db.execute(
         "INSERT INTO progress SELECT user_id, ?, page, completed, updated_at FROM progress"
         " WHERE book_id = ? ON CONFLICT DO UPDATE SET"
@@ -93,7 +94,12 @@ def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
         (target, source),
     )
     db.execute("UPDATE OR IGNORE bookmarks SET book_id = ? WHERE book_id = ?", (target, source))
-    for table in ("progress", "bookmarks"):
+    db.execute(
+        "INSERT OR IGNORE INTO book_settings SELECT user_id, ?, solo FROM book_settings"
+        " WHERE book_id = ?",
+        (target, source),
+    )
+    for table in ("progress", "bookmarks", "book_settings"):
         db.execute(f"DELETE FROM {table} WHERE book_id = ?", (source,))
 
 

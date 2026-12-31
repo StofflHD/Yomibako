@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.8.0
+
+- Reader: Ränder abschneiden, einstellbar je Serie. Doppelseiten bleiben dabei gleich groß, Seitenzahlen und Bilder werden nie angeschnitten.
+- Reader: Doppelseiten um eine Seite versetzen, wenn die Paare nicht zusammenpassen
+- Reader: Seitenübersicht mit Vorschaubildern und markierten Lesezeichen
+
 ## 0.7.0
 
 - Sicherung in der Verwaltung: Lesestände, Lesezeichen und Konten werden täglich automatisch gesichert und lassen sich herunterladen und wiederherstellen

@@ -210,11 +210,30 @@ def test_search(reader, query, hits):
 
 def test_settings_per_series_and_user(admin, reader):
     item = series(reader)
-    settings = {"mode": "webtoon", "direction": "ltr", "fit": "width"}
+    settings = {"mode": "webtoon", "direction": "ltr", "fit": "width", "crop": True}
     reader.put(f"/api/series/{item['id']}/settings", json=settings)
     url = f"/api/books/{item['books'][1]['id']}"
     assert reader.get(url).json()["settings"] == settings
     assert admin.get(url).json()["settings"] is None
+
+
+def test_shifted_pages_per_book_and_user(admin, reader):
+    first, second, _ = series(reader)["books"]
+    url = f"/api/books/{first['id']}"
+    assert reader.get(url).json()["solo"] == []
+    assert reader.put(f"{url}/solo", json={"pages": [2, 1, 1]}).status_code == 204
+    assert reader.get(url).json()["solo"] == [1, 2]
+    assert admin.get(url).json()["solo"] == []
+    assert reader.get(f"/api/books/{second['id']}").json()["solo"] == []
+    assert reader.put(f"{url}/solo", json={"pages": [-1]}).status_code == 422
+
+
+def test_thumbnail(reader):
+    book = series(reader)["books"][0]
+    response = reader.get(f"/api/books/{book['id']}/thumbs/2")
+    assert Image.open(io.BytesIO(response.content)).format == "WEBP"
+    assert "immutable" in response.headers["cache-control"]
+    assert reader.get(f"/api/books/{book['id']}/thumbs/3").status_code == 404
 
 
 def test_bookmarks_are_private(admin, reader):

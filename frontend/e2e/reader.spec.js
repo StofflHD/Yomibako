@@ -78,3 +78,52 @@ test('Gleiche Serie vom NAS und lokal erscheint einmal', async ({ page }) => {
   await page.getByRole('link', { name: 'Papierkraniche' }).click();
   await expect(page.locator('a.book strong')).toHaveText(['Band 1', 'Band 2', 'Band 3', 'Band 4']);
 });
+
+test('Ränder abschneiden, Seiten versetzen, Übersicht', async ({ page }) => {
+  await openBook(page, 'Glasstadt', 'Band 2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(pageImage(page, 2)).toBeVisible();
+  await page.keyboard.press('r');
+  const cropped = (n) => page.locator(`svg[aria-label="Seite ${n}"]`);
+  await expect(cropped(2)).toBeVisible();
+  // Der Ausschnitt ist kleiner als die Seite, behält aber den größten Teil.
+  const [x, y, w] = (await cropped(2).getAttribute('viewBox')).split(' ').map(Number);
+  expect(x).toBeGreaterThan(10);
+  expect(y).toBeGreaterThan(10);
+  expect(w).toBeGreaterThan(700);
+
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await page.getByLabel('Ansicht').selectOption('double');
+  await expect(cropped(3)).toBeVisible();
+  const [a, b] = [await cropped(2).getAttribute('viewBox'), await cropped(3).getAttribute('viewBox')].map((v) => v.split(' ').slice(1).map(Number));
+  expect(a[2]).toBeCloseTo(b[2], 1); // beide Hälften gleich hoch
+  // Alle Knöpfe passen auf den Bildschirm, auch am Handy.
+  for (const button of await page.locator('.bar button, .bar select').all()) {
+    const box = await button.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+  }
+  await page.getByRole('button', { name: 'Um eine Seite versetzen' }).click();
+  await expect(cropped(3)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowLeft');
+  await expect(cropped(3)).toBeVisible();
+  await expect(cropped(4)).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(page.getByText('Seite 4 gemerkt')).toBeVisible();
+
+  // Alles bleibt nach dem Neuladen.
+  await page.reload();
+  await expect(cropped(3)).toBeVisible();
+  await expect(cropped(4)).toBeVisible();
+
+  await page.keyboard.press('o');
+  const overview = page.getByRole('dialog', { name: 'Seitenübersicht' });
+  await expect(overview.locator('[aria-current]')).toHaveCount(2);
+  await expect(overview.getByText('Gemerkt')).toBeVisible();
+  await expect.poll(() => overview.getByAltText('Zu Seite 9').evaluate((img) => img.naturalWidth)).toBe(200);
+  await overview.getByAltText('Zu Seite 9').click();
+  await expect(cropped(9)).toBeVisible();
+  await expect(overview).toHaveCount(0);
+});

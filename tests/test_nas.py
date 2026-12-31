@@ -58,11 +58,13 @@ def test_same_book_appears_once_and_progress_follows(client, config):
     remote = books[0]["id"]
     client.put(f"/api/books/{remote}/progress", json={"page": 1})
     client.post("/api/bookmarks", json={"book_id": remote, "page": 1})
+    client.put(f"/api/books/{remote}/solo", json={"pages": [1]})
     path = local(client, config, "Manga/Serie v1.cbz", 3)
     _, books = shelf(client)
     assert len(books) == 3 and books[0]["id"] != remote and books[0]["page"] == 1
     assert [m["book_id"] for m in client.get("/api/bookmarks").json()] == [books[0]["id"]]
     assert len(client.get("/api/home").json()["reading"]) == 1
+    assert client.get(f"/api/books/{books[0]['id']}").json()["solo"] == [1]
     client.put(f"/api/books/{books[0]['id']}/progress", json={"page": 2})
     client.put(f"/api/series/{item['id']}/read", json={"completed": True})
     path.unlink()
@@ -75,7 +77,7 @@ def test_same_book_appears_once_and_progress_follows(client, config):
 def test_settings_survive_merging(config, app_client):
     make_cbz(config.upload_dir / "Manga" / "9.cbz")
     client = app_client()
-    settings = {"mode": "double", "direction": "ltr", "fit": "width"}
+    settings = {"mode": "double", "direction": "ltr", "fit": "width", "crop": True}
     client.put(f"/api/series/{shelf(client)[0]['id']}/settings", json=settings)
     make_cbz(config.media_dir / "Manga" / "1.cbz")
     client.app.state.scanner._scan_media(False)

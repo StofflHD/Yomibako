@@ -81,7 +81,7 @@ def test_identical_files_keep_their_own_progress(admin, local):
 
 def test_rename_and_move_folder_keep_series(admin, local):
     entry = ls(admin, "Serie")["Band 1.cbz"]
-    settings = {"mode": "double", "direction": "ltr", "fit": "width"}
+    settings = {"mode": "double", "direction": "ltr", "fit": "width", "crop": True}
     admin.put(f"/api/series/{entry['series_id']}/settings", json=settings)
     mark(admin, entry["book_id"])
     assert call(admin, "rename", path="Serie", name="Anders").json() == {"path": "Anders"}

@@ -406,6 +406,7 @@ class ReaderSettings(BaseModel):
     mode: Literal["single", "double", "webtoon"]
     direction: Literal["rtl", "ltr"]
     fit: Literal["page", "width"]
+    crop: bool = False
 
 
 @api.put("/series/{series_id}/settings", status_code=204)
@@ -414,9 +415,9 @@ def save_settings(series_id: int, body: ReaderSettings, user: Profile, db: Db):
         raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
     with db:
         db.execute(
-            "INSERT OR REPLACE INTO series_settings (user_id, series_id, mode, direction, fit)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (user["id"], series_id, body.mode, body.direction, body.fit),
+            "INSERT OR REPLACE INTO series_settings (user_id, series_id, mode, direction, fit,"
+            " crop) VALUES (?, ?, ?, ?, ?, ?)",
+            (user["id"], series_id, body.mode, body.direction, body.fit, body.crop),
         )
 
 
@@ -444,8 +445,13 @@ def book_detail(book_id: int, request: Request, user: Viewer, db: Db):
             )
     series = db.execute("SELECT * FROM series WHERE id = ?", (book["shelf_id"],)).fetchone()
     settings = db.execute(
-        "SELECT mode, direction, fit FROM series_settings WHERE user_id = ? AND series_id = ?",
+        "SELECT mode, direction, fit, crop FROM series_settings"
+        " WHERE user_id = ? AND series_id = ?",
         (user["id"], book["shelf_id"]),
+    ).fetchone()
+
+    solo = db.execute(
+        "SELECT solo FROM book_settings WHERE user_id = ? AND book_id = ?", (user["id"], book_id)
     ).fetchone()
 
     def neighbour(compare: str, order: str):
@@ -459,7 +465,8 @@ def book_detail(book_id: int, request: Request, user: Viewer, db: Db):
     return {
         **query_books(db, user["id"], True, "b.id = :id", id=book_id)[0],
         "dimensions": json.loads(dimensions),
-        "settings": dict(settings) if settings else None,
+        "settings": {**dict(settings), "crop": bool(settings["crop"])} if settings else None,
+        "solo": json.loads(solo["solo"]) if solo else [],
         "default_direction": series["direction"] or "rtl",
         "previous": neighbour("<", "DESC"),
         "next": neighbour(">", "ASC"),
@@ -517,6 +524,33 @@ def cover(book_id: int, request: Request, user: Viewer, db: Db):
                 partial.write_bytes(data)
                 os.replace(partial, target)
     return FileResponse(target, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
+
+
+@api.get("/books/{book_id}/thumbs/{page}")
+def thumbnail(book_id: int, page: int, request: Request, user: Viewer, db: Db):
+    """Kleines Vorschaubild für die Seitenübersicht; der Browser behält es."""
+    book = get_book(db, book_id)
+    names = json.loads(book["pages"])
+    if not 0 <= page < len(names):
+        raise HTTPException(404, "Diese Seite gibt es nicht.")
+    with request.app.state.cover_slots, open_book(request, book) as archive:
+        data = make_cover(archive.read(names[page]), 200)
+    return Response(data, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
+
+
+class Solo(BaseModel):
+    pages: list[Annotated[int, Field(ge=0)]] = Field(max_length=5000)
+
+
+@api.put("/books/{book_id}/solo", status_code=204)
+def save_solo(book_id: int, body: Solo, user: Profile, db: Db):
+    """Seiten, die in der Doppelseiten-Ansicht allein stehen. Das versetzt die folgenden Paare."""
+    get_book(db, book_id)
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO book_settings (user_id, book_id, solo) VALUES (?, ?, ?)",
+            (user["id"], book_id, dumps(sorted(set(body.pages)))),
+        )
 
 
 class PageRead(BaseModel):

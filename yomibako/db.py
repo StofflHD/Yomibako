@@ -87,6 +87,15 @@ MIGRATIONS = [
     UPDATE books SET shelf_id = series_id;
     CREATE INDEX books_shelf ON books(shelf_id, position);
     """,
+    """
+    ALTER TABLE series_settings ADD COLUMN crop INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE book_settings (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+        solo TEXT NOT NULL,
+        PRIMARY KEY (user_id, book_id)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 
