@@ -38,6 +38,7 @@ def test_reading_is_open_and_the_rest_is_not(app):
                 "user_id",
                 "page",
                 "lock_id",
+                "anilist_id",
                 "name",
             ):
                 url = url.replace(f"{{{name}}}", "1")

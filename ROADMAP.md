@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: Version 0.12.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.13.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 
@@ -11,7 +11,7 @@ Stand: Version 0.12.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine.
 - [ ] **Serien ausblenden**, auch unter „Als Nächstes“
 - [ ] **Papierkorb** für gelöschte lokale Dateien
 - [ ] **Metadaten bearbeiten:** Titel, Autor, Beschreibung und Cover im Browser ändern
-- [ ] **AniList:** Metadaten holen und Lesefortschritt übertragen, standardmäßig aus
+- [ ] **Lesefortschritt zu AniList übertragen**, standardmäßig aus
 - [ ] **OPDS und Mihon-Anbindung**, um in anderen Apps zu lesen
 - [ ] **Leselisten** und Favoriten
 - [ ] **Doppelte Dateien** auf dem NAS finden. Kopien zwischen NAS und lokalem Ordner werden schon zusammengefasst.

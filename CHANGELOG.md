@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.13.0
+
+- Metadaten von AniList: Beschreibung, Autor, Genres und Cover holen, Treffer selbst bestätigen. Standardmäßig aus.
+
 ## 0.12.0
 
 - Yomibako lässt sich als App installieren (braucht HTTPS)

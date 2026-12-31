@@ -9,13 +9,21 @@ import sqlite3
 from collections import defaultdict
 
 
+def _covers(table: str) -> str:
+    return f"({table}.path = l.path OR substr({table}.path, 1, length(l.path) + 1) = l.path || '/')"
+
+
+def locked(table: str = "b") -> str:
+    """SQL-Bedingung: Das Buch liegt in einem geschützten Ordner."""
+    return f"EXISTS (SELECT 1 FROM locks l WHERE {_covers(table)})"
+
+
 def allowed(user: dict, table: str = "b") -> str:
     """SQL-Bedingung: Dieser Benutzer darf das Buch sehen."""
     if user["role"] == "admin":
         return "1"
     return (
-        f"NOT EXISTS (SELECT 1 FROM locks l WHERE ({table}.path = l.path"
-        f" OR substr({table}.path, 1, length(l.path) + 1) = l.path || '/')"
+        f"NOT EXISTS (SELECT 1 FROM locks l WHERE {_covers(table)}"
         " AND NOT EXISTS (SELECT 1 FROM lock_users lu"
         f" WHERE lu.lock_id = l.id AND lu.user_id = {int(user['id'])}))"
     )

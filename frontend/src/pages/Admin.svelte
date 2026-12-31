@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js';
   import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
+  import Metadata from '../lib/Metadata.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
   let users = $state([]);
@@ -154,6 +155,8 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary">Benutzer anlegen</button>
   </form>
+
+  <Metadata />
 
   <Backups />
 </div>

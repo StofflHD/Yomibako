@@ -1,10 +1,12 @@
 <script>
+  import { seriesCoverUrl } from './api.js';
   import Cover from './Cover.svelte';
   let { series } = $props();
 </script>
 
 <Cover
   href="#/series/{series.id}"
+  src={series.art && seriesCoverUrl(series.id, series.art)}
   id={series.cover_id}
   version={series.version}
   title={series.title}

@@ -1,5 +1,6 @@
 <script>
-  import { api, coverUrl } from '../lib/api.js';
+  import { api, coverUrl, seriesCoverUrl } from '../lib/api.js';
+  import Match from '../lib/Match.svelte';
   import { isSaved, offline, removeBooks, saveBook } from '../lib/offline.svelte.js';
   import { app, toast } from '../lib/state.svelte.js';
 
@@ -9,6 +10,9 @@
 
   const load = () => api.get(`/series/${id}`).then((r) => (series = r), (e) => (error = e.message));
   load();
+  let metadata = $state(false); // AniList eingeschaltet, nur für Admins
+  if (app.user.role === 'admin') api.get('/admin/metadata').then((r) => (metadata = r.enabled), () => {});
+  let editing = $state(false);
 
   const readable = $derived(series?.books.filter((b) => !b.error) ?? []);
   const cover = $derived(readable[0]);
@@ -46,12 +50,18 @@
   <div class="stack"><p>{error}</p><p><a href="#/library">Zur Bibliothek</a></p></div>
 {:else if series}
   <div class="layout">
-    {#if cover}<img class="cover" src={coverUrl(cover.id, cover.version)} alt="" />{/if}
+    {#if cover}<img class="cover" src={series.art ? seriesCoverUrl(series.id, series.art) : coverUrl(cover.id, cover.version)} alt="" />{/if}
     <div class="stack">
       <div>
         <h1>{series.title}</h1>
         {#if series.writer}<p class="muted">{series.writer}</p>{/if}
       </div>
+      {#if series.info.url}
+        <p class="muted">
+          {[...series.info.genres, series.info.status, series.info.volumes && `insgesamt ${series.info.volumes} Bände`].filter(Boolean).join(', ')}
+          <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
+        </p>
+      {/if}
       {#if series.summary}<p class="summary">{series.summary}</p>{/if}
       <div class="row">
         {#if current}
@@ -60,7 +70,13 @@
           </a>
         {/if}
         <button onclick={markAll}>{allRead ? 'Fortschritt zurücksetzen' : 'Alles als gelesen markieren'}</button>
+        {#if metadata}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>Metadaten</button>{/if}
       </div>
+      {#if editing}
+        <section class="panel" aria-label="Metadaten">
+          <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; return load(); }} />
+        </section>
+      {/if}
       {#if !series.books.every((b) => b.available)}
         <p class="away">Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.</p>
       {/if}

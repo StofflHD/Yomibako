@@ -201,3 +201,30 @@ test('Zugriff einschränken und Lesestand übernehmen', async ({ page, browser, 
   await expect(lock).toHaveCount(0);
   await other.close();
 });
+
+test('Metadaten von AniList übernehmen', async ({ page }) => {
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Metadaten' });
+  await panel.getByLabel('AniList verwenden').check();
+  await panel.getByRole('link', { name: /Serien zuordnen/ }).click();
+  await expect(page.getByRole('heading', { name: 'Bergwacht' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keiner passt' }).click();
+  await expect(page.getByRole('heading', { name: 'Bergwacht' })).toHaveCount(0);
+  // Dazwischen können Serien aus anderen Tests stehen.
+  while (!(await page.getByRole('heading', { name: 'Glasstadt' }).isVisible())) await page.getByRole('button', { name: 'Später' }).click();
+  await page.getByRole('button', { name: 'Bei AniList suchen' }).click();
+  await expect.poll(() => page.locator('li img').first().evaluate((img) => img.naturalWidth)).toBe(200);
+  await page.getByRole('button', { name: 'Glasstadt übernehmen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Glasstadt' })).toHaveCount(0);
+
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Glasstadt' }).click();
+  await expect(page.getByText('Kursiv & mehr.')).toBeVisible();
+  await expect(page.getByText('Komödie, Drama, Abgeschlossen, insgesamt 7 Bände')).toBeVisible();
+  await expect(page.locator('img.cover')).toHaveAttribute('src', /series/);
+  await page.getByRole('button', { name: 'Metadaten' }).click();
+  await page.getByRole('button', { name: 'AniList-Daten entfernen' }).click();
+  await expect(page.getByText('Kursiv & mehr.')).toHaveCount(0);
+  await page.goto('/#/admin');
+  await panel.getByLabel('AniList verwenden').uncheck();
+});

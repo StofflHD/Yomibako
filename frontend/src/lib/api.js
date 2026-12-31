@@ -100,4 +100,5 @@ export const api = {
 };
 
 export const coverUrl = (id, version) => `/api/books/${id}/cover?v=${version}`;
+export const seriesCoverUrl = (id, art) => `/api/series/${id}/cover?v=${art}`;
 export const pageUrl = (book, page) => `/api/books/${book.id}/pages/${page}?v=${book.version}`;

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 python=${PYTHON:-python3}
 dir=$(mktemp -d)
-trap 'kill "${server:-}" 2>/dev/null || true; rm -rf "$dir"' EXIT
+trap 'kill "${server:-}" "${anilist:-}" 2>/dev/null || true; rm -rf "$dir"' EXIT
 trap 'exit 0' TERM INT
 export YOMIBAKO_MEDIA_DIR=$dir/media YOMIBAKO_DATA_DIR=$dir/data
 export YOMIBAKO_HOST=127.0.0.1 YOMIBAKO_PORT=$1
@@ -16,6 +16,9 @@ cp "$dir/media/Papierkraniche/Papierkraniche v01.cbz" "$dir/data/uploads/Papierk
 mv "$dir/media/Papierkraniche/Papierkraniche v04.cbz" "$dir/data/uploads/Papierkraniche/"
 cp "$dir/media/Webtoon/Kapitel 1.cbz" "$dir/data/uploads/Solo.cbz"
 echo "geheim-123" | "$python" -m yomibako user-add --admin --stdin chef
+"$python" scripts/fake_anilist.py $(($1 + 1)) &
+anilist=$!
+export YOMIBAKO_ANILIST_URL=http://127.0.0.1:$(($1 + 1))
 "$python" -m yomibako serve &
 server=$!
 wait "$server"

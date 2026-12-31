@@ -1,6 +1,6 @@
 <script>
   import { coverUrl } from './api.js';
-  let { href, id, version, title, subtitle = '', progress = null, done = false, available = true } = $props();
+  let { href, src = null, id, version, title, subtitle = '', progress = null, done = false, available = true } = $props();
   let failed = $state(false);
 </script>
 
@@ -9,7 +9,7 @@
     {#if failed}
       <span class="fallback">{title}</span>
     {:else}
-      <img src={coverUrl(id, version)} alt="" loading="lazy" onerror={() => (failed = true)} />
+      <img src={src ?? coverUrl(id, version)} alt="" loading="lazy" onerror={() => (failed = true)} />
     {/if}
     {#if !available}<span class="tag">Nicht erreichbar</span>{:else if done}<span class="tag">Gelesen</span>{/if}
     {#if progress !== null}<span class="bar"><span style:width="{progress * 100}%"></span></span>{/if}

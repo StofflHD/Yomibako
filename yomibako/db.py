@@ -109,6 +109,18 @@ MIGRATIONS = [
         PRIMARY KEY (lock_id, user_id)
     ) WITHOUT ROWID;
     """,
+    """
+    -- Bestätigte Zuordnung zu AniList; anilist_id NULL heißt „keiner passt“
+    CREATE TABLE metadata (
+        series_id INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE,
+        anilist_id INTEGER,
+        summary TEXT NOT NULL DEFAULT '',
+        writer TEXT NOT NULL DEFAULT '',
+        info TEXT NOT NULL DEFAULT '{}',
+        search TEXT NOT NULL DEFAULT '',
+        cover_url TEXT NOT NULL DEFAULT ''
+    );
+    """,
 ]
 
 

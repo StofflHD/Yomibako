@@ -52,6 +52,13 @@ def arrange(db: sqlite3.Connection) -> None:
                     " WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
+                db.execute(
+                    "INSERT OR IGNORE INTO metadata"
+                    " (series_id, anilist_id, summary, writer, info, search, cover_url)"
+                    " SELECT ?, anilist_id, summary, writer, info, search, cover_url"
+                    " FROM metadata WHERE series_id = ?",
+                    (shelf, book["shelf_id"]),
+                )
         for group in shelves.values():
             arrange_shelf(db, group)
 

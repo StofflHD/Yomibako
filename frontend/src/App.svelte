@@ -9,6 +9,7 @@
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
   import Login from './pages/Login.svelte';
+  import Metadata from './pages/Metadata.svelte';
   import Offline from './pages/Offline.svelte';
   import Reader from './pages/Reader.svelte';
   import Series from './pages/Series.svelte';
@@ -40,7 +41,7 @@
   });
 
   const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, offline: Offline, settings: Settings };
-  const adminPages = { files: Files, admin: Admin };
+  const adminPages = { files: Files, admin: Admin, metadata: Metadata };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
   const closed = $derived(guest && app.user.login_required && !app.offline);

@@ -18,10 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, auth, backup, files, rar
+from . import __version__, access, anilist, auth, backup, files, rar
 from . import db as database
 from .access import allowed
-from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps
+from .anilist import AniList, AniListError
+from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
 from .backup import BackupError, BackupWorker
 from .config import Config
 from .files import FileError
@@ -290,11 +291,13 @@ def get_book(db: sqlite3.Connection, user: dict, book_id: int) -> sqlite3.Row:
 
 def series_query(user: dict) -> str:
     return f"""
-    SELECT s.id, s.title, s.writer, max(b.added_at) AS added_at, count(*) AS book_count,
+    SELECT s.id, s.title, coalesce(nullif(m.writer, ''), s.writer) AS writer,
+           CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art,
+           max(b.added_at) AS added_at, count(*) AS book_count,
            max(substr(b.path, 1, :length) = :local) AS has_local,
            sum(coalesce(p.completed, 0)) AS read_count, max(p.updated_at) AS read_at,
            c.id AS cover_id, c.mtime, c.size
-    FROM series s
+    FROM series s LEFT JOIN metadata m ON m.series_id = s.id
     JOIN books b ON b.shelf_id = s.id AND {VISIBLE} AND {allowed(user)}
     LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = :user
     JOIN books c ON c.id = (
@@ -304,6 +307,7 @@ def series_query(user: dict) -> str:
     WHERE s.id IN (
         SELECT o.shelf_id FROM books o JOIN series x ON x.id = o.series_id
         WHERE NOT o.missing AND {allowed(user, "o")} AND x.search LIKE :search ESCAPE '\\')
+        OR m.search LIKE :search ESCAPE '\\'
     GROUP BY s.id
 """
 
@@ -389,7 +393,11 @@ def home(user: Viewer, db: Db, online: Online):
 @api.get("/series/{series_id}")
 def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     row = db.execute(
-        "SELECT id, title, writer, summary FROM series WHERE id = ?", (series_id,)
+        "SELECT s.id, s.title, coalesce(nullif(m.writer, ''), s.writer) AS writer,"
+        " coalesce(nullif(m.summary, ''), s.summary) AS summary, m.anilist_id, m.info,"
+        " CASE WHEN m.cover_url != '' THEN m.anilist_id END AS art"
+        " FROM series s LEFT JOIN metadata m ON m.series_id = s.id WHERE s.id = ?",
+        (series_id,),
     ).fetchone()
     books = query_books(
         db,
@@ -400,7 +408,37 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     )
     if not row or not books:
         raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
-    return {**dict(row), "books": books}
+    return {**dict(row), "info": json.loads(row["info"] or "{}"), "books": books}
+
+
+@api.get("/series/{series_id}/cover")
+def series_cover(series_id: int, request: Request, user: Viewer, db: Db):
+    """Cover von AniList; das Original bleibt als Ersatz, falls es sich nicht laden lässt."""
+    state = request.app.state
+    book = db.execute(
+        f"SELECT b.id FROM books b WHERE shelf_id = ? AND {VISIBLE} AND {allowed(user)}"
+        " ORDER BY error IS NOT NULL, position LIMIT 1",
+        (series_id,),
+    ).fetchone()
+    row = db.execute(
+        "SELECT anilist_id, cover_url FROM metadata WHERE series_id = ? AND cover_url != ''",
+        (series_id,),
+    ).fetchone()
+    if not book or not row:
+        raise HTTPException(404, "Kein Cover vorhanden.")
+    target = state.config.cover_dir / f"anilist-{row['anilist_id']}.webp"
+    if not target.exists():
+        try:
+            data = make_cover(state.anilist.picture(row["cover_url"]), 400)
+        except (AniListError, BookError):
+            response = cover(book["id"], request, user, db)
+            response.headers["Cache-Control"] = "private, max-age=3600"
+            return response
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(f".{threading.get_ident()}.tmp")
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    return FileResponse(target, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
 
 
 class ReadState(BaseModel):
@@ -801,6 +839,75 @@ def remove_lock(lock_id: int, admin: Admin, db: Db):
         db.execute("DELETE FROM locks WHERE id = ?", (lock_id,))
 
 
+# --- Metadaten von AniList ---------------------------------------------------
+
+
+class Switch(BaseModel):
+    enabled: bool
+
+
+class Match(BaseModel):
+    anilist_id: int | None  # None: keiner passt
+    cover: bool = False
+
+
+def check_series(db: sqlite3.Connection, series_id: int) -> None:
+    if not anilist.enabled(db):
+        raise HTTPException(409, "AniList ist in der Verwaltung ausgeschaltet.")
+    if not db.execute(
+        f"SELECT 1 FROM books b WHERE shelf_id = ? AND {VISIBLE}", (series_id,)
+    ).fetchone():
+        raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
+    if not anilist.searchable(db, series_id):
+        raise HTTPException(
+            409, "Diese Serie liegt in einem geschützten Ordner und wird nicht bei AniList gesucht."
+        )
+
+
+@api.get("/admin/metadata")
+def show_metadata(admin: Admin, db: Db):
+    return {"enabled": anilist.enabled(db), "open": anilist.open_series(db)}
+
+
+@api.put("/admin/metadata", status_code=204)
+def switch_metadata(body: Switch, admin: Admin, db: Db):
+    anilist.enable(db, body.enabled)
+
+
+@api.get("/admin/metadata/{series_id}/search")
+def search_metadata(series_id: int, q: str, request: Request, admin: Admin, db: Db):
+    check_series(db, series_id)
+    return request.app.state.anilist.search(q)
+
+
+@api.get("/admin/metadata/covers/{anilist_id}")
+def preview_cover(anilist_id: int, request: Request, admin: Admin, db: Db):
+    """Über den Server, damit der Browser keine Verbindung zu AniList aufbaut."""
+    if not anilist.enabled(db):
+        raise HTTPException(409, "AniList ist in der Verwaltung ausgeschaltet.")
+    client = request.app.state.anilist
+    url = client.get(anilist_id)["cover_url"]
+    if not url:
+        raise HTTPException(404, "Kein Cover vorhanden.")
+    headers = {"Cache-Control": "private, max-age=86400"}
+    return Response(make_cover(client.picture(url), 200), media_type="image/webp", headers=headers)
+
+
+@api.put("/admin/metadata/{series_id}", status_code=204)
+def match_series(series_id: int, body: Match, request: Request, admin: Admin, db: Db):
+    check_series(db, series_id)
+    if body.anilist_id is None:
+        anilist.skip(db, series_id)
+    else:
+        media = request.app.state.anilist.get(body.anilist_id)
+        anilist.store(db, series_id, media, body.cover)
+
+
+@api.delete("/admin/metadata/{series_id}", status_code=204)
+def unmatch_series(series_id: int, admin: Admin, db: Db):
+    anilist.remove(db, series_id)
+
+
 def untrusted_proxy(request: Request) -> str | None:
     """Adresse eines Proxys, der noch nicht in YOMIBAKO_TRUSTED_PROXIES steht.
 
@@ -1058,6 +1165,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.config = config
     app.state.scanner = ScanWorker(config)
     app.state.backups = BackupWorker(config)
+    app.state.anilist = AniList(config.anilist_url)
     app.state.limiter = auth.LoginLimiter()
     app.state.rar_cache = RarCache(config.rar_dir, config.cache_mb * 1024 * 1024)
     app.state.cover_slots = threading.BoundedSemaphore(2)
@@ -1091,6 +1199,10 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.exception_handler(BackupError)
     async def backup_error(request: Request, exc: BackupError):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(AniListError)
+    async def anilist_error(request: Request, exc: AniListError):
         return JSONResponse({"detail": str(exc)}, exc.status)
 
     @app.exception_handler(ValueError)
