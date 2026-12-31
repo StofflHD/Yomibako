@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
   import { onDestroy, tick, untrack } from 'svelte';
   import { api, pageUrl } from '../lib/api.js';
   import { offline } from '../lib/offline.svelte.js';
@@ -68,7 +69,7 @@
     api.put(`/books/${id}/progress`, { page: value }, { keepalive: true }).then(() => placeSent(id, at, !!offline.books[id]), (e) => {
       if (offline.books[id] && app.offline) return; // wird nachgetragen
       unsaved ??= value;
-      toast(`Fortschritt nicht gespeichert. ${e.message}`);
+      toast(t('Fortschritt nicht gespeichert. {0}', e.message));
     });
   }
   const onHide = () => document.visibilityState === 'hidden' && save();
@@ -114,9 +115,9 @@
 
   // --- Doppelseiten versetzen ---
   async function shift() {
-    if (settings.mode !== 'double') return toast('Versetzen geht nur in der Doppelseiten-Ansicht.');
+    if (settings.mode !== 'double') return toast(t('Versetzen geht nur in der Doppelseiten-Ansicht.'));
     const start = sectionStart(book.dimensions, page);
-    if (start === null) return toast('Hier gibt es keine Doppelseiten zum Versetzen.');
+    if (start === null) return toast(t('Hier gibt es keine Doppelseiten zum Versetzen.'));
     const keep = spreads[index][0];
     book.solo = book.solo.includes(start) ? book.solo.filter((p) => p !== start) : [...book.solo, start];
     page = spreads[spreadOf(spreads, keep)].at(-1);
@@ -151,7 +152,7 @@
   function back() {
     if (webtoon) return stage.scrollBy({ top: -stage.clientHeight * 0.85, behavior: 'smooth' });
     if (index > 0) show(index - 1);
-    else if (book.previous) toast('Das ist die erste Seite. Zum vorherigen Buch geht es über das Menü.');
+    else if (book.previous) toast(t('Das ist die erste Seite. Zum vorherigen Buch geht es über das Menü.'));
   }
   function openNext() {
     page = book.page_count - 1; // auch wenn ein kurzer Webtoon nie gescrollt wurde
@@ -160,7 +161,7 @@
       toast(book.next.title);
       open(book.next.id);
     } else {
-      toast('Das war das letzte Buch dieser Serie.');
+      toast(t('Das war das letzte Buch dieser Serie.'));
       close();
     }
   }
@@ -219,11 +220,11 @@
       const old = bookmark;
       await api.delete(`/bookmarks/${old.id}`);
       book.bookmarks = book.bookmarks.filter((m) => m.id !== old.id);
-      toast('Lesezeichen entfernt');
+      toast(t('Lesezeichen entfernt'));
     } else {
       const mark = await api.post('/bookmarks', { book_id: id, page });
       book.bookmarks.push(mark);
-      toast(`Seite ${mark.page + 1} gemerkt`);
+      toast(t('Seite {0} gemerkt', mark.page + 1));
     }
   }
   function fullscreen() {
@@ -250,7 +251,7 @@
       b: toggleBookmark,
       f: fullscreen,
       o: openOverview,
-      r: () => webtoon ? toast('Im Webtoon-Modus bleiben die Ränder stehen.') : change({ crop: !settings.crop }),
+      r: () => webtoon ? toast(t('Im Webtoon-Modus bleiben die Ränder stehen.')) : change({ crop: !settings.crop }),
       v: shift,
       s: () => (display.sepia = !display.sepia),
       m: () => (menu = !menu),
@@ -308,25 +309,25 @@
 
 {#snippet image(p, style)}
   {#if failedPages[p]}
-    <div class="failed" data-page={p}>Seite {p + 1} lässt sich nicht anzeigen.</div>
+    <div class="failed" data-page={p}>{t('Seite {0} lässt sich nicht anzeigen.', p + 1)}</div>
   {:else}
     <img
-      src={pageUrl(book, p)} alt="Seite {p + 1}" data-page={p} {style} draggable="false"
+      src={pageUrl(book, p)} alt={t('Seite {0}', p + 1)} data-page={p} {style} draggable="false"
       loading={webtoon ? 'lazy' : 'eager'} onerror={() => (failedPages[p] = true)}
     />
   {/if}
 {/snippet}
 
 {#snippet thumb(p)}
-  <img src="/api/books/{book.id}/thumbs/{p}?v={book.version}" alt="Zu Seite {p + 1}" loading="lazy" />
+  <img src="/api/books/{book.id}/thumbs/{p}?v={book.version}" alt={t('Zu Seite {0}', p + 1)} loading="lazy" />
   <span aria-hidden="true">{p + 1}</span>
-  {#if marked.has(p)}<span class="mark">Gemerkt</span>{/if}
+  {#if marked.has(p)}<span class="mark">{t('Gemerkt')}</span>{/if}
 {/snippet}
 
 {#snippet cropped(p, box, align)}
   <!-- SVG statt CSS: zeigt überall nur den Ausschnitt und verhält sich sonst wie ein Bild. -->
   <svg
-    role="img" aria-label="Seite {p + 1}" data-page={p} preserveAspectRatio="{align}YMid"
+    role="img" aria-label={t('Seite {0}', p + 1)} data-page={p} preserveAspectRatio="{align}YMid"
     viewBox="{box.left * box.width} {box.top * box.height} {(1 - box.left - box.right) * box.width} {(1 - box.top - box.bottom) * box.height}"
   >
     <image href={pageUrl(book, p)} width={box.width} height={box.height} />
@@ -334,7 +335,7 @@
 {/snippet}
 
 {#if error}
-  <main class="message"><p>{error}</p><a class="button" href={app.offline ? '#/offline' : '#/library'}>{app.offline ? 'Gespeicherte Bücher' : 'Zur Bibliothek'}</a></main>
+  <main class="message"><p>{error}</p><a class="button" href={app.offline ? '#/offline' : '#/library'}>{app.offline ? t('Gespeicherte Bücher') : t('Zur Bibliothek')}</a></main>
 {:else if book}
   <!-- Tastatur und Menü bieten dieselben Aktionen wie Tippen und Wischen. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -348,7 +349,7 @@
           {@render image(p, width ? `aspect-ratio: ${width} / ${height}` : 'min-height: 50vh')}
         {/each}
         <div class="end">
-          <button class="primary" onclick={openNext}>{book.next ? `Weiter: ${book.next.title}` : 'Zurück zur Serie'}</button>
+          <button class="primary" onclick={openNext}>{book.next ? t('Weiter: {0}', book.next.title) : t('Zurück zur Serie')}</button>
         </div>
       </div>
     {:else}
@@ -369,10 +370,10 @@
   {#if display.brightness < 100}<div class="dim" style:opacity={1 - display.brightness / 100}></div>{/if}
 
   {#if overview}
-    <div class="overview" role="dialog" aria-modal="true" aria-label="Seitenübersicht">
+    <div class="overview" role="dialog" aria-modal="true" aria-label={t('Seitenübersicht')}>
       <div class="bar top">
-        <div class="title"><strong>Seiten</strong><span>{book.title}</span></div>
-        <button onclick={() => (overview = false)}>Schließen</button>
+        <div class="title"><strong>{t('Seiten')}</strong><span>{book.title}</span></div>
+        <button onclick={() => (overview = false)}>{t('Schließen')}</button>
       </div>
       <ol dir={webtoon ? 'ltr' : settings.direction}>
         {#each book.dimensions as [width, height], p (p)}
@@ -387,55 +388,55 @@
       </ol>
     </div>
   {:else if !menu}
-    <button class="open-menu" onclick={() => (menu = true)}>Menü</button>
+    <button class="open-menu" onclick={() => (menu = true)}>{t('Menü')}</button>
   {:else}
     <div class="bar top">
-      <button onclick={close}>Zurück</button>
+      <button onclick={close}>{t('Zurück')}</button>
       <div class="title"><strong>{book.series_title}</strong><span>{book.title}</span></div>
-      <button onclick={toggleBookmark} aria-pressed={!!bookmark}>{bookmark ? 'Gemerkt' : 'Merken'}</button>
+      <button onclick={toggleBookmark} aria-pressed={!!bookmark}>{bookmark ? t('Gemerkt') : t('Merken')}</button>
     </div>
     <div class="bar bottom">
       {#if options}
         <div class="options">
-          <label>Ansicht
+          <label>{t('Ansicht')}
             <select value={settings.mode} onchange={(e) => change({ mode: e.currentTarget.value })}>
-              <option value="single">Einzelseite</option>
-              <option value="double">Doppelseite</option>
-              <option value="webtoon">Webtoon (scrollen)</option>
+              <option value="single">{t('Einzelseite')}</option>
+              <option value="double">{t('Doppelseite')}</option>
+              <option value="webtoon">{t('Webtoon (scrollen)')}</option>
             </select>
           </label>
-          <label>Leserichtung
+          <label>{t('Leserichtung')}
             <select value={settings.direction} disabled={webtoon} onchange={(e) => change({ direction: e.currentTarget.value })}>
-              <option value="rtl">Rechts nach links</option>
-              <option value="ltr">Links nach rechts</option>
+              <option value="rtl">{t('Rechts nach links')}</option>
+              <option value="ltr">{t('Links nach rechts')}</option>
             </select>
           </label>
-          <label>Größe
+          <label>{t('Größe')}
             <select value={settings.fit} disabled={webtoon} onchange={(e) => change({ fit: e.currentTarget.value })}>
-              <option value="page">Ganze Seite</option>
-              <option value="width">Volle Breite</option>
+              <option value="page">{t('Ganze Seite')}</option>
+              <option value="width">{t('Volle Breite')}</option>
             </select>
           </label>
-          <label>Ränder
+          <label>{t('Ränder')}
             <select value={settings.crop ? 'crop' : 'keep'} disabled={webtoon} onchange={(e) => change({ crop: e.currentTarget.value === 'crop' })}>
-              <option value="keep">Behalten</option>
-              <option value="crop">Abschneiden</option>
+              <option value="keep">{t('Behalten')}</option>
+              <option value="crop">{t('Abschneiden')}</option>
             </select>
           </label>
-          <label>Farbton
+          <label>{t('Farbton')}
             <select value={display.sepia ? 'sepia' : 'normal'} onchange={(e) => (display.sepia = e.currentTarget.value === 'sepia')}>
-              <option value="normal">Normal</option>
-              <option value="sepia">Sepia</option>
+              <option value="normal">{t('Normal')}</option>
+              <option value="sepia">{t('Sepia')}</option>
             </select>
           </label>
-          <label>Helligkeit, {display.brightness} %
-            <input type="range" min="30" max="100" step="5" bind:value={display.brightness} aria-label="Helligkeit" />
+          <label>{t('Helligkeit, {0} %', display.brightness)}
+            <input type="range" min="30" max="100" step="5" bind:value={display.brightness} aria-label={t('Helligkeit')} />
           </label>
-          {#if settings.mode === 'double'}<button onclick={shift}>Um eine Seite versetzen</button>{/if}
+          {#if settings.mode === 'double'}<button onclick={shift}>{t('Um eine Seite versetzen')}</button>{/if}
           <div class="zoom">
-            <button onclick={() => setZoom(zoom - 0.25)} aria-label="Verkleinern">−</button>
+            <button onclick={() => setZoom(zoom - 0.25)} aria-label={t('Verkleinern')}>−</button>
             <span>{Math.round(zoom * 100)} %</span>
-            <button onclick={() => setZoom(zoom + 0.25)} aria-label="Vergrößern">+</button>
+            <button onclick={() => setZoom(zoom + 0.25)} aria-label={t('Vergrößern')}>+</button>
           </div>
         </div>
       {/if}
@@ -443,16 +444,16 @@
         <span>{page + 1} / {book.page_count}</span>
         <input
           type="range" min="0" max={book.page_count - 1} value={page} dir={webtoon ? 'ltr' : settings.direction}
-          aria-label="Seite" aria-valuetext="Seite {page + 1} von {book.page_count}"
+          aria-label={t('Seite')} aria-valuetext={t('Seite {0} von {1}', page + 1, book.page_count)}
           oninput={(e) => jump(Number(e.currentTarget.value))}
         />
       </div>
       <div class="actions">
-        <button disabled={!book.previous} onclick={() => open(book.previous.id)}>Voriges</button>
-        <button onclick={() => (options = !options)} aria-expanded={options}>Ansicht</button>
-        <button onclick={openOverview}>Seiten</button>
-        {#if document.fullscreenEnabled}<button onclick={fullscreen}>Vollbild</button>{/if}
-        <button disabled={!book.next} onclick={() => open(book.next.id)}>Nächstes</button>
+        <button disabled={!book.previous} onclick={() => open(book.previous.id)}>{t('Voriges')}</button>
+        <button onclick={() => (options = !options)} aria-expanded={options}>{t('Ansicht')}</button>
+        <button onclick={openOverview}>{t('Seiten')}</button>
+        {#if document.fullscreenEnabled}<button onclick={fullscreen}>{t('Vollbild')}</button>{/if}
+        <button disabled={!book.next} onclick={() => open(book.next.id)}>{t('Nächstes')}</button>
       </div>
     </div>
   {/if}

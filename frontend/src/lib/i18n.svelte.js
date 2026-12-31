@@ -1,0 +1,27 @@
+// Die Sprache gilt wie die Darstellung für diesen Browser.
+import { translate, translateMessage } from './translate.js';
+
+const KEY = 'yomibako-language';
+const own = navigator.languages?.[0] ?? navigator.language ?? 'de';
+const resolve = (choice) => (choice === 'auto' ? (/^de\b/i.test(own) ? 'de' : 'en') : choice);
+
+export function getLanguage() {
+  const choice = localStorage.getItem(KEY);
+  return choice === 'de' || choice === 'en' ? choice : 'auto';
+}
+
+let language = $state(resolve(getLanguage()));
+document.documentElement.lang = language;
+
+export function setLanguage(choice) {
+  localStorage.setItem(KEY, choice);
+  language = resolve(choice);
+  document.documentElement.lang = language;
+}
+
+/** Text der Oberfläche */
+export const t = (text, ...values) => translate(language, text, values);
+/** Meldung, Genre oder Status vom Server */
+export const tr = (text) => translateMessage(language, text);
+/** Für Datum und Zahlen */
+export const locale = () => (language === 'de' ? 'de-DE' : /^en\b/i.test(own) ? own : 'en-GB');

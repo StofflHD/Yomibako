@@ -443,5 +443,5 @@ class ScanWorker:
                 "running": self._wake.is_set(),
                 "finished_at": time.time(),
                 "result": combine(results) if results else self.status["result"],
-                "error": " ".join(errors) or None,
+                "error": "\n".join(errors) or None,
             }

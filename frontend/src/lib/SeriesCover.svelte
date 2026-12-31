@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { seriesCoverUrl } from './api.js';
   import Cover from './Cover.svelte';
   let { series } = $props();
@@ -10,8 +11,8 @@
   id={series.cover_id}
   version={series.version}
   title={series.title}
-  subtitle={series.book_count > 1 ? `${series.read_count} von ${series.book_count} gelesen` : ''}
+  subtitle={series.book_count > 1 ? t('{0} von {1} gelesen', series.read_count, series.book_count) : ''}
   available={series.available}
-  fresh={series.fresh ? `${series.fresh} neu` : ''}
+  fresh={series.fresh ? t('{0} neu', series.fresh) : ''}
   done={series.read_count === series.book_count}
 />

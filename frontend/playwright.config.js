@@ -10,7 +10,7 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off', screenshot: 'only-on-failure' },
+  use: { baseURL: `http://127.0.0.1:${port}`, locale: 'de-DE', trace: 'off', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'handy', use: { ...devices['Pixel 7'] }, testMatch: /reader/ },

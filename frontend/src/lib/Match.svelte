@@ -1,5 +1,6 @@
 <script>
   // Sucht eine Serie bei AniList und übernimmt den bestätigten Treffer.
+  import { t, tr } from './i18n.svelte.js';
   import { untrack } from 'svelte';
   import { api } from './api.js';
   let { series, matched = false, onchange } = $props();
@@ -33,36 +34,36 @@
     await api.delete(`/admin/metadata/${series.id}`);
     await onchange(null);
   });
-  const facts = (media) => [media.writer, media.year, media.status, media.volumes && `${media.volumes} Bände`].filter(Boolean).join(', ');
+  const facts = (media) => [media.writer, media.year, tr(media.status), media.volumes && t('{0} Bände', media.volumes)].filter(Boolean).join(', ');
 </script>
 
 <div class="stack">
   <form class="row" onsubmit={(event) => { event.preventDefault(); search(); }}>
-    <input type="search" bind:value={q} aria-label="Bei AniList suchen" required />
-    <button class="primary" disabled={busy}>Bei AniList suchen</button>
+    <input type="search" bind:value={q} aria-label={t('Bei AniList suchen')} required />
+    <button class="primary" disabled={busy}>{t('Bei AniList suchen')}</button>
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if results?.length}
-    <label class="check"><input type="checkbox" bind:checked={cover} />Cover mit übernehmen</label>
+    <label class="check"><input type="checkbox" bind:checked={cover} />{t('Cover mit übernehmen')}</label>
     <ul class="list">
       {#each results as media (media.id)}
         <li>
-          {#if media.adult}<span class="adult">Ab 18</span>{:else if media.cover_url}<img src="/api/admin/metadata/covers/{media.id}" alt="" />{:else}<span></span>{/if}
+          {#if media.adult}<span class="adult">{t('Ab 18')}</span>{:else if media.cover_url}<img src="/api/admin/metadata/covers/{media.id}" alt="" />{:else}<span></span>{/if}
           <div>
             <strong>{media.title}</strong>
             {#if media.other_titles.length}<p class="muted">{media.other_titles.join(' · ')}</p>{/if}
             <p>{facts(media)}</p>
             <p class="muted summary">{media.summary}</p>
             <div class="row">
-              <button onclick={() => choose(media.id)} disabled={busy} aria-label="{media.title} übernehmen">Übernehmen</button>
-              <a href={media.url} target="_blank" rel="noreferrer">Bei AniList ansehen</a>
+              <button onclick={() => choose(media.id)} disabled={busy} aria-label={t('{0} übernehmen', media.title)}>{t('Übernehmen')}</button>
+              <a href={media.url} target="_blank" rel="noreferrer">{t('Bei AniList ansehen')}</a>
             </div>
           </div>
         </li>
       {/each}
     </ul>
-  {:else if results}<p>Nichts gefunden. Versuch es mit dem englischen oder japanischen Titel.</p>{/if}
-  {#if matched}<div><button class="quiet danger" onclick={remove} disabled={busy}>AniList-Daten entfernen</button></div>{/if}
+  {:else if results}<p>{t('Nichts gefunden. Versuch es mit dem englischen oder japanischen Titel.')}</p>{/if}
+  {#if matched}<div><button class="quiet danger" onclick={remove} disabled={busy}>{t('AniList-Daten entfernen')}</button></div>{/if}
 </div>
 
 <style>

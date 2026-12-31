@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
   import { api } from '../lib/api.js';
   import Cover from '../lib/Cover.svelte';
   import Grid from '../lib/Grid.svelte';
@@ -24,11 +25,11 @@
       busy = false;
     }
   }
-  const hide = (book) => change(book, 'hide', undefined, 'ausgeblendet');
-  const finish = (book) => change(book, 'read', { completed: true }, 'als gelesen markiert');
+  const hide = (book) => change(book, 'hide', undefined, t('ausgeblendet'));
+  const finish = (book) => change(book, 'read', { completed: true }, t('als gelesen markiert'));
   function reset(book) {
-    if (!confirm(`Fortschritt von „${book.series_title}, ${book.title}“ zurücksetzen? Lesezeichen bleiben erhalten.`)) return;
-    change(book, 'read', { completed: false }, 'Fortschritt zurückgesetzt');
+    if (!confirm(t('Fortschritt von „{0}, {1}“ zurücksetzen? Lesezeichen bleiben erhalten.', book.series_title, book.title))) return;
+    change(book, 'read', { completed: false }, t('Fortschritt zurückgesetzt'));
   }
 </script>
 
@@ -37,23 +38,23 @@
     {#if data.reading.length}
       <section class="stack">
         <div class="row spread">
-          <h1>Weiterlesen</h1>
-          <button onclick={() => (editing = !editing)} aria-pressed={editing}>{editing ? 'Fertig' : 'Bearbeiten'}</button>
+          <h1>{t('Weiterlesen')}</h1>
+          <button onclick={() => (editing = !editing)} aria-pressed={editing}>{editing ? t('Fertig') : t('Bearbeiten')}</button>
         </div>
-        {#if editing}<p class="muted">Ausgeblendete Bücher behalten ihren Lesestand und erscheinen wieder, sobald du sie öffnest.</p>{/if}
+        {#if editing}<p class="muted">{t('Ausgeblendete Bücher behalten ihren Lesestand und erscheinen wieder, sobald du sie öffnest.')}</p>{/if}
         <Grid>
           {#each data.reading as book (book.id)}
             <div class="item">
             <Cover
               href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title}
-              subtitle="{book.title} · Seite {book.page + 1} von {book.page_count}"
+              subtitle={t('{0} · Seite {1} von {2}', book.title, book.page + 1, book.page_count)}
               progress={(book.page + 1) / book.page_count}
             />
             {#if editing}
               <div class="actions" role="group" aria-label="{book.series_title}, {book.title}">
-                <button disabled={busy} onclick={() => hide(book)}>Ausblenden</button>
-                <button disabled={busy} onclick={() => finish(book)}>Gelesen</button>
-                <button class="quiet danger" disabled={busy} onclick={() => reset(book)}>Zurücksetzen</button>
+                <button disabled={busy} onclick={() => hide(book)}>{t('Ausblenden')}</button>
+                <button disabled={busy} onclick={() => finish(book)}>{t('Gelesen')}</button>
+                <button class="quiet danger" disabled={busy} onclick={() => reset(book)}>{t('Zurücksetzen')}</button>
               </div>
             {/if}
             </div>
@@ -63,27 +64,27 @@
     {/if}
     {#if data.up_next.length}
       <section class="stack">
-        <h1>Als Nächstes</h1>
+        <h1>{t('Als Nächstes')}</h1>
         <Grid>
           {#each data.up_next as book (book.id)}
-            <Cover href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title} subtitle={book.title} fresh={book.fresh ? 'Neu' : ''} />
+            <Cover href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title} subtitle={book.title} fresh={book.fresh ? t('Neu') : ''} />
           {/each}
         </Grid>
       </section>
     {/if}
     {#if data.new_series.length}
       <section class="stack">
-        <h1>Neu hinzugefügt</h1>
+        <h1>{t('Neu hinzugefügt')}</h1>
         <Grid>{#each data.new_series as series (series.id)}<SeriesCover {series} />{/each}</Grid>
       </section>
     {:else}
       <section class="stack">
-        <h1>Noch keine Mangas</h1>
+        <h1>{t('Noch keine Mangas')}</h1>
         {#if app.user.role === 'admin'}
-          <p>Lade unter „Dateien“ Bücher hoch oder lege CBZ, CBR, PDF und Bildordner in den Medienordner.</p>
-          <a class="button" href="#/files" style="justify-self: start">Zu den Dateien</a>
+          <p>{t('Lade unter „Dateien“ Bücher hoch oder lege CBZ, CBR, PDF und Bildordner in den Medienordner.')}</p>
+          <a class="button" href="#/files" style="justify-self: start">{t('Zu den Dateien')}</a>
         {:else}
-          <p>Sobald Mangas im Medienordner liegen, erscheinen sie hier.</p>
+          <p>{t('Sobald Mangas im Medienordner liegen, erscheinen sie hier.')}</p>
         {/if}
       </section>
     {/if}

@@ -1,4 +1,5 @@
 <script>
+  import { locale, t, tr } from '../lib/i18n.svelte.js';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.js';
   import Access from '../lib/Access.svelte';
@@ -28,8 +29,8 @@
   }
   async function purge() {
     const ids = scan.missing.map((book) => book.id);
-    const what = ids.length === 1 ? 'einen Eintrag' : `${ids.length} Einträge`;
-    if (!confirm(`${what[0].toUpperCase()}${what.slice(1)} endgültig entfernen? Lesefortschritt und Lesezeichen dieser Bücher gehen bei allen verloren.`)) return;
+    const what = ids.length === 1 ? t('einen Eintrag') : t('{0} Einträge', ids.length);
+    if (!confirm(t('{0}{1} endgültig entfernen? Lesefortschritt und Lesezeichen dieser Bücher gehen bei allen verloren.', what[0].toUpperCase(), what.slice(1)))) return;
     await api.post('/admin/missing/delete', { ids });
     await loadScan();
   }
@@ -38,7 +39,7 @@
     error = '';
     try {
       await api.post('/admin/users', form);
-      toast(`${form.username} wurde angelegt.`);
+      toast(t('{0} wurde angelegt.', form.username));
       form = { username: '', password: '', role: 'reader' };
       await loadUsers();
     } catch (e) {
@@ -46,10 +47,10 @@
     }
   }
   async function resetPassword(user) {
-    const password = prompt(`Neues Passwort für ${user.username} (mindestens 8 Zeichen)`);
+    const password = prompt(t('Neues Passwort für {0} (mindestens 8 Zeichen)', user.username));
     if (!password) return;
     await api.patch(`/admin/users/${user.id}`, { password });
-    toast(`Passwort für ${user.username} geändert.`);
+    toast(t('Passwort für {0} geändert.', user.username));
   }
   async function setRole(user, role) {
     try {
@@ -59,49 +60,48 @@
     }
   }
   async function remove(user) {
-    if (!confirm(`${user.username} mit Lesefortschritt und Lesezeichen endgültig löschen?`)) return;
+    if (!confirm(t('{0} mit Lesefortschritt und Lesezeichen endgültig löschen?', user.username))) return;
     await api.delete(`/admin/users/${user.id}`);
     await loadUsers();
   }
-  const date = (seconds) => new Date(seconds * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  const date = (seconds) => new Date(seconds * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <div class="stack page">
-  <h1>Verwaltung</h1>
+  <h1>{t('Verwaltung')}</h1>
 
   {#if scan}
     <section class="panel stack">
       <div class="row spread">
-        <h2>Bibliothek</h2>
-        <button onclick={startScan} disabled={scan.running}>{scan.running ? 'Scan läuft …' : 'Jetzt scannen'}</button>
+        <h2>{t('Bibliothek')}</h2>
+        <button onclick={startScan} disabled={scan.running}>{scan.running ? t('Scan läuft …') : t('Jetzt scannen')}</button>
       </div>
-      <p>Medienordner: <code>{scan.media_dir}</code><br />Lokaler Ordner: <code>{scan.upload_dir}</code> (<a href="#/files">Dateien verwalten</a>)</p>
-      {#if scan.error}<p class="error" role="alert">{scan.error}</p>
-      {:else if !scan.media_online}<p class="error">Der Medienordner ist gerade leer oder nicht erreichbar.</p>{/if}
+      <p>{t('Medienordner:')} <code>{scan.media_dir}</code><br />{t('Lokaler Ordner:')} <code>{scan.upload_dir}</code> (<a href="#/files">{t('Dateien verwalten')}</a>)</p>
+      {#if scan.error}<p class="error" role="alert">{tr(scan.error)}</p>
+      {:else if !scan.media_online}<p class="error">{t('Der Medienordner ist gerade leer oder nicht erreichbar.')}</p>{/if}
       {#if scan.result && scan.finished_at}
         <p class="muted">
-          Letzter Scan: {date(scan.finished_at)}. {scan.result.total} Bücher gefunden,
-          {scan.result.added} neu, {scan.result.changed} geändert, {scan.result.removed} entfernt.
+          {t('Letzter Scan: {0}. {1} Bücher gefunden, {2} neu, {3} geändert, {4} entfernt.', date(scan.finished_at), scan.result.total, scan.result.added, scan.result.changed, scan.result.removed)}
         </p>
       {/if}
       {#if scan.result?.unreadable.length}
         <div>
-          <p class="error">Diese Ordner darf Yomibako nicht lesen. Prüfe die Dateirechte:</p>
+          <p class="error">{t('Diese Ordner darf Yomibako nicht lesen. Prüfe die Dateirechte:')}</p>
           <ul class="list">{#each scan.result.unreadable as path (path)}<li><code>{path}</code></li>{/each}</ul>
         </div>
       {/if}
       {#if scan.broken.length}
         <div>
-          <p class="error">Nicht lesbare Bücher:</p>
-          <ul class="list">{#each scan.broken as book (book.path)}<li><code>{book.path}</code><p class="muted">{book.error}</p></li>{/each}</ul>
+          <p class="error">{t('Nicht lesbare Bücher:')}</p>
+          <ul class="list">{#each scan.broken as book (book.path)}<li><code>{book.path}</code><p class="muted">{tr(book.error)}</p></li>{/each}</ul>
         </div>
       {/if}
       {#if scan.missing.length}
         <details>
-          <summary>{scan.missing.length === 1 ? 'Ein verschwundenes Buch' : `${scan.missing.length} verschwundene Bücher`}</summary>
-          <p class="muted">Diese Dateien gibt es nicht mehr. Der Lesestand bleibt gespeichert, falls sie zurückkommen. Sind sie endgültig weg, kannst du hier aufräumen.</p>
+          <summary>{scan.missing.length === 1 ? t('Ein verschwundenes Buch') : t('{0} verschwundene Bücher', scan.missing.length)}</summary>
+          <p class="muted">{t('Diese Dateien gibt es nicht mehr. Der Lesestand bleibt gespeichert, falls sie zurückkommen. Sind sie endgültig weg, kannst du hier aufräumen.')}</p>
           <ul class="list missing">{#each scan.missing as book (book.id)}<li><code>{book.path}</code></li>{/each}</ul>
-          <button class="danger" onclick={purge}>Einträge entfernen</button>
+          <button class="danger" onclick={purge}>{t('Einträge entfernen')}</button>
         </details>
       {/if}
       <p class="muted">Yomibako {scan.version}</p>
@@ -109,8 +109,8 @@
 
     {#if scan.untrusted_proxy}
       <section class="panel stack">
-        <h2>Reverse Proxy eintragen</h2>
-        <p>Du greifst über den Proxy {scan.untrusted_proxy} zu, aber Yomibako vertraut ihm noch nicht. Führe im Container aus:</p>
+        <h2>{t('Reverse Proxy eintragen')}</h2>
+        <p>{t('Du greifst über den Proxy {0} zu, aber Yomibako vertraut ihm noch nicht. Führe im Container aus:', scan.untrusted_proxy)}</p>
         <code class="command">sed -i 's/^YOMIBAKO_TRUSTED_PROXIES=.*/YOMIBAKO_TRUSTED_PROXIES={scan.untrusted_proxy}/' /etc/yomibako.env && systemctl restart yomibako</code>
       </section>
     {/if}
@@ -119,25 +119,25 @@
   <Access {users} />
 
   <section class="panel">
-    <h2>Benutzer</h2>
-    <p class="muted">Ein Konto brauchst du für die Verwaltung, für geschützte Ordner und für denselben Lesestand auf mehreren Geräten.</p>
+    <h2>{t('Benutzer')}</h2>
+    <p class="muted">{t('Ein Konto brauchst du für die Verwaltung, für geschützte Ordner und für denselben Lesestand auf mehreren Geräten.')}</p>
     <ul class="list">
       {#each users as user (user.id)}
         <li class="row spread">
           <div>
             <strong>{user.username}</strong>
-            <p class="muted">{user.last_seen ? `Zuletzt aktiv: ${date(user.last_seen)}` : 'Nicht angemeldet'}</p>
+            <p class="muted">{user.last_seen ? t('Zuletzt aktiv: {0}', date(user.last_seen)) : t('Nicht angemeldet')}</p>
           </div>
           {#if user.id === app.user.id}
-            <span class="muted">Das bist du</span>
+            <span class="muted">{t('Das bist du')}</span>
           {:else}
             <div class="row">
-              <select aria-label="Rolle von {user.username}" value={user.role} onchange={(e) => setRole(user, e.currentTarget.value)}>
-                <option value="reader">Leser</option>
-                <option value="admin">Admin</option>
+              <select aria-label={t('Rolle von {0}', user.username)} value={user.role} onchange={(e) => setRole(user, e.currentTarget.value)}>
+                <option value="reader">{t('Leser')}</option>
+                <option value="admin">{t('Admin')}</option>
               </select>
-              <button onclick={() => resetPassword(user)}>Neues Passwort</button>
-              <button class="quiet danger" onclick={() => remove(user)}>Löschen</button>
+              <button onclick={() => resetPassword(user)}>{t('Neues Passwort')}</button>
+              <button class="quiet danger" onclick={() => remove(user)}>{t('Löschen')}</button>
             </div>
           {/if}
         </li>
@@ -146,14 +146,14 @@
   </section>
 
   <form class="panel stack" onsubmit={add}>
-    <h2>Benutzer anlegen</h2>
-    <label>Benutzername<input bind:value={form.username} maxlength="32" autocomplete="off" required /></label>
-    <label>Passwort (mindestens 8 Zeichen)<input type="password" bind:value={form.password} minlength="8" autocomplete="new-password" required /></label>
-    <label>Rolle
-      <select bind:value={form.role}><option value="reader">Leser</option><option value="admin">Admin</option></select>
+    <h2>{t('Benutzer anlegen')}</h2>
+    <label>{t('Benutzername')}<input bind:value={form.username} maxlength="32" autocomplete="off" required /></label>
+    <label>{t('Passwort (mindestens 8 Zeichen)')}<input type="password" bind:value={form.password} minlength="8" autocomplete="new-password" required /></label>
+    <label>{t('Rolle')}
+      <select bind:value={form.role}><option value="reader">{t('Leser')}</option><option value="admin">{t('Admin')}</option></select>
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="primary">Benutzer anlegen</button>
+    <button class="primary">{t('Benutzer anlegen')}</button>
   </form>
 
   <Metadata />

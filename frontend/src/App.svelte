@@ -1,4 +1,5 @@
 <script>
+  import { t } from './lib/i18n.svelte.js';
   import { untrack } from 'svelte';
   import { loadUser, rememberedUser } from './lib/api.js';
   import { loadSaved, offline, sendPlaces } from './lib/offline.svelte.js';
@@ -56,13 +57,13 @@
     return pages[page] ?? Home;
   });
   const links = $derived(closed ? [] : [
-    ['', 'Start'],
-    ['library', 'Bibliothek'],
-    ['bookmarks', 'Lesezeichen'],
-    ...(savedCount || app.route.page === 'offline' ? [['offline', 'Offline']] : []),
-    ['settings', guest ? 'Einstellungen' : 'Konto'],
-    ...(admin ? [['files', 'Dateien'], ['admin', 'Verwaltung']] : []),
-    ...(guest ? [['login', 'Anmelden']] : []),
+    ['', t('Start')],
+    ['library', t('Bibliothek')],
+    ['bookmarks', t('Lesezeichen')],
+    ...(savedCount || app.route.page === 'offline' ? [['offline', t('Offline')]] : []),
+    ['settings', guest ? t('Einstellungen') : t('Konto')],
+    ...(admin ? [['files', t('Dateien')], ['admin', t('Verwaltung')]] : []),
+    ...(guest ? [['login', t('Anmelden')]] : []),
   ]);
 
   window.addEventListener('unhandledrejection', (event) => {
@@ -71,7 +72,7 @@
 </script>
 
 {#if failed && !stranded && !(app.user && !app.offline)}
-  <main class="stack"><p>{failed}</p><button onclick={start}>Erneut versuchen</button></main>
+  <main class="stack"><p>{failed}</p><button onclick={start}>{t('Erneut versuchen')}</button></main>
 {:else if loading}
   <!-- kurz leer, statt die falsche Navigation aufblitzen zu lassen -->
 {:else if app.route.page === 'read' && !closed}

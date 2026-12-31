@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.15.0
+
+- Yomibako auf Englisch. Die Sprache lässt sich unter „Konto“ oder „Einstellungen“ wählen, sonst gilt die des Browsers.
+
 ## 0.14.0
 
 - Reader: Helligkeit und Sepia, einstellbar je Gerät

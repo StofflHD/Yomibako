@@ -1,3 +1,4 @@
+import { locale, t, tr } from './i18n.svelte.js';
 import { api, coverUrl, pageUrl } from './api.js';
 import { forgetPlaces, pendingPlaces, placeSent } from './places.js';
 import { app, owner } from './state.svelte.js';
@@ -34,7 +35,7 @@ export async function saveBook({ id }) {
   try {
     navigator.storage?.persist?.().catch(() => {}); // sonst räumt der Browser bei wenig Platz auf
     const book = await api.get(`/books/${id}`);
-    if (book.offline) throw new Error('Der Server ist nicht erreichbar.');
+    if (book.offline) throw new Error(t('Der Server ist nicht erreichbar.'));
     // Eine ältere Fassung der Datei ganz ersetzen, einen abgebrochenen Download fortsetzen.
     if (offline.books[id] && offline.books[id].version !== book.version) await caches.delete(BOOK + id);
     const cache = await caches.open(BOOK + id);
@@ -60,7 +61,7 @@ export async function saveBook({ id }) {
             done++; // einzelne kaputte Seite
             continue;
           }
-          if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail ?? 'Das Buch ließ sich nicht laden.');
+          if (!response.ok) throw new Error(tr((await response.json().catch(() => null))?.detail) ?? t('Das Buch ließ sich nicht laden.'));
         }
         const blob = await response.blob();
         await cache.put(url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
@@ -82,8 +83,8 @@ export async function saveBook({ id }) {
       await removeBooks([id]);
       return;
     }
-    if (error?.name === 'QuotaExceededError') throw new Error('Auf diesem Gerät ist nicht genug Platz.');
-    if (error instanceof TypeError) throw new Error('Die Verbindung ist abgebrochen. Tippe noch einmal, um weiterzumachen.');
+    if (error?.name === 'QuotaExceededError') throw new Error(t('Auf diesem Gerät ist nicht genug Platz.'));
+    if (error instanceof TypeError) throw new Error(t('Die Verbindung ist abgebrochen. Tippe noch einmal, um weiterzumachen.'));
     throw error;
   } finally {
     delete offline.jobs[id];
@@ -127,4 +128,4 @@ async function send() {
   }
 }
 
-export const size = (bytes) => `${(bytes / 1e6).toLocaleString('de-DE', { maximumFractionDigits: bytes < 1e7 ? 1 : 0 })} MB`;
+export const size = (bytes) => `${(bytes / 1e6).toLocaleString(locale(), { maximumFractionDigits: bytes < 1e7 ? 1 : 0 })} MB`;

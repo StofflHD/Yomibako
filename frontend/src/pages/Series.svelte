@@ -1,4 +1,5 @@
 <script>
+  import { t, tr } from '../lib/i18n.svelte.js';
   import { api, coverUrl, seriesCoverUrl } from '../lib/api.js';
   import Match from '../lib/Match.svelte';
   import { isSaved, offline, removeBooks, saveBook } from '../lib/offline.svelte.js';
@@ -26,8 +27,8 @@
   );
 
   async function markAll() {
-    if (started && !allRead && !confirm('Alle Bücher dieser Serie als gelesen markieren?')) return;
-    if (allRead && !confirm('Lesefortschritt der ganzen Serie zurücksetzen?')) return;
+    if (started && !allRead && !confirm(t('Alle Bücher dieser Serie als gelesen markieren?'))) return;
+    if (allRead && !confirm(t('Lesefortschritt der ganzen Serie zurücksetzen?'))) return;
     await api.put(`/series/${id}/read`, { completed: !allRead });
     await load();
   }
@@ -35,7 +36,7 @@
     if (offline.jobs[book.id] !== undefined || isSaved(book)) return removeBooks([book.id]);
     try {
       await saveBook(book);
-      if (isSaved(book)) toast(`${book.title} ist jetzt offline lesbar.`);
+      if (isSaved(book)) toast(t('{0} ist jetzt offline lesbar.', book.title));
     } catch (e) {
       toast(e.message);
     }
@@ -47,7 +48,7 @@
 </script>
 
 {#if error}
-  <div class="stack"><p>{error}</p><p><a href="#/library">Zur Bibliothek</a></p></div>
+  <div class="stack"><p>{error}</p><p><a href="#/library">{t('Zur Bibliothek')}</a></p></div>
 {:else if series}
   <div class="layout">
     {#if cover}<img class="cover" src={series.art ? seriesCoverUrl(series.id, series.art) : coverUrl(cover.id, cover.version)} alt="" />{/if}
@@ -58,7 +59,7 @@
       </div>
       {#if series.info.url}
         <p class="muted">
-          {[...series.info.genres, series.info.status, series.info.volumes && `insgesamt ${series.info.volumes} Bände`].filter(Boolean).join(', ')}
+          {[...series.info.genres.map(tr), tr(series.info.status), series.info.volumes && t('insgesamt {0} Bände', series.info.volumes)].filter(Boolean).join(', ')}
           <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
         </p>
       {/if}
@@ -66,42 +67,42 @@
       <div class="row">
         {#if current}
           <a class="button primary" href="#/read/{current.id}">
-            {allRead ? 'Noch einmal lesen' : started ? 'Weiterlesen' : 'Lesen'}
+            {allRead ? t('Noch einmal lesen') : started ? t('Weiterlesen') : t('Lesen')}
           </a>
         {/if}
-        <button onclick={markAll}>{allRead ? 'Fortschritt zurücksetzen' : 'Alles als gelesen markieren'}</button>
-        {#if metadata}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>Metadaten</button>{/if}
+        <button onclick={markAll}>{allRead ? t('Fortschritt zurücksetzen') : t('Alles als gelesen markieren')}</button>
+        {#if metadata}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>{t('Metadaten')}</button>{/if}
       </div>
       {#if editing}
-        <section class="panel" aria-label="Metadaten">
+        <section class="panel" aria-label={t('Metadaten')}>
           <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; return load(); }} />
         </section>
       {/if}
       {#if !series.books.every((b) => b.available)}
-        <p class="away">Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.</p>
+        <p class="away">{t('Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.')}</p>
       {/if}
       <ul class="list">
         {#each series.books as book (book.id)}
           <li>
             {#if book.error}
-              <div class="book"><strong>{book.title}</strong><span class="error">Nicht lesbar. {book.error}</span></div>
+              <div class="book"><strong>{book.title}</strong><span class="error">{t('Nicht lesbar. {0}', tr(book.error))}</span></div>
             {:else}
               <a class={['book', { completed: book.completed, faded: !book.available && !isSaved(book) }]} href="#/read/{book.id}">
-                <strong>{book.title}{#if book.fresh}{' '}<span class="fresh">Neu</span>{/if}</strong>
+                <strong>{book.title}{#if book.fresh}{' '}<span class="fresh">{t('Neu')}</span>{/if}</strong>
                 <span class="muted">
-                  {#if isSaved(book)}Offline gespeichert,{' '}{/if}{#if !book.available}{isSaved(book) ? `${book.page_count} Seiten` : 'Nicht erreichbar'}{:else if book.completed}Gelesen, {book.page_count} Seiten
-                  {:else if book.read_at}Seite {book.page + 1} von {book.page_count}
-                  {:else}{book.page_count} Seiten{/if}
+                  {#if isSaved(book)}{t('Offline gespeichert,{0}', ' ')}{/if}{#if !book.available}{isSaved(book) ? t('{0} Seiten', book.page_count) : t('Nicht erreichbar')}{:else if book.completed}{t('Gelesen, {0} Seiten', book.page_count)}
+                  {:else if book.read_at}{t('Seite {0} von {1}', book.page + 1, book.page_count)}
+                  {:else}{t('{0} Seiten', book.page_count)}{/if}
                 </span>
               </a>
               <div class="actions">
-                <button class="quiet muted" onclick={() => mark(book)} aria-label="{book.title} als {book.completed ? 'ungelesen' : 'gelesen'} markieren">
-                  Als {book.completed ? 'ungelesen' : 'gelesen'} markieren
+                <button class="quiet muted" onclick={() => mark(book)} aria-label={t('{0} als {1} markieren', book.title, book.completed ? t('ungelesen') : t('gelesen'))}>
+                  {t('Als {0} markieren', book.completed ? t('ungelesen') : t('gelesen'))}
                 </button>
                 {#if offline.supported}
                   {@const job = offline.jobs[book.id]}
-                  <button class="quiet muted" onclick={() => keep(book)} disabled={!book.available && !isSaved(book)} aria-label="{book.title}: {job !== undefined ? 'Speichern abbrechen' : isSaved(book) ? 'Offline entfernen' : 'Offline speichern'}">
-                    {job !== undefined ? `Lädt … ${Math.floor(job * 100)} %` : isSaved(book) ? 'Offline entfernen' : 'Offline speichern'}
+                  <button class="quiet muted" onclick={() => keep(book)} disabled={!book.available && !isSaved(book)} aria-label="{book.title}: {job !== undefined ? t('Speichern abbrechen') : isSaved(book) ? t('Offline entfernen') : t('Offline speichern')}">
+                    {job !== undefined ? t('Lädt … {0} %', Math.floor(job * 100)) : isSaved(book) ? t('Offline entfernen') : t('Offline speichern')}
                   </button>
                 {/if}
               </div>

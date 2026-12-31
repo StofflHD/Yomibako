@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
   import { untrack } from 'svelte';
   import { api } from '../lib/api.js';
   import Grid from '../lib/Grid.svelte';
@@ -26,25 +27,25 @@
 </script>
 
 <div class="stack">
-  <h1>Bibliothek</h1>
+  <h1>{t('Bibliothek')}</h1>
   <div class="row">
-    <input class="search" type="search" placeholder="Titel oder Autor suchen" aria-label="Titel oder Autor suchen" bind:value={q} />
-    <select aria-label="Lesestatus" bind:value={status}>
-      <option value="all">Alle</option>
-      <option value="unread">Ungelesen</option>
-      <option value="reading">Angefangen</option>
-      <option value="read">Gelesen</option>
+    <input class="search" type="search" placeholder={t('Titel oder Autor suchen')} aria-label={t('Titel oder Autor suchen')} bind:value={q} />
+    <select aria-label={t('Lesestatus')} bind:value={status}>
+      <option value="all">{t('Alle')}</option>
+      <option value="unread">{t('Ungelesen')}</option>
+      <option value="reading">{t('Angefangen')}</option>
+      <option value="read">{t('Gelesen')}</option>
     </select>
-    <select aria-label="Sortierung" bind:value={sort}>
-      <option value="title">Nach Titel</option>
-      <option value="new">Neueste zuerst</option>
-      <option value="recent">Zuletzt gelesen</option>
+    <select aria-label={t('Sortierung')} bind:value={sort}>
+      <option value="title">{t('Nach Titel')}</option>
+      <option value="new">{t('Neueste zuerst')}</option>
+      <option value="recent">{t('Zuletzt gelesen')}</option>
     </select>
   </div>
   {#if series?.length}
     <Grid>{#each series as item (item.id)}<SeriesCover series={item} />{/each}</Grid>
   {:else if series}
-    <p class="muted">Keine Serie gefunden.</p>
+    <p class="muted">{t('Keine Serie gefunden.')}</p>
   {/if}
 </div>
 

@@ -1,3 +1,4 @@
+import { t, tr } from './i18n.svelte.js';
 import { app } from './state.svelte.js';
 
 // Lesezugriffe warten auf laufende Änderungen. So zeigt die Übersicht direkt
@@ -56,7 +57,7 @@ async function request(method, path, body, options = {}, retry = true) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;
-    const error = new Error(typeof detail === 'string' ? detail : 'Das hat nicht geklappt.');
+    const error = new Error(typeof detail === 'string' ? tr(detail) : t('Das hat nicht geklappt.'));
     throw Object.assign(error, { status: response.status });
   }
   return stored ? { ...data, offline: true } : data;
@@ -64,7 +65,7 @@ async function request(method, path, body, options = {}, retry = true) {
 
 function unreachable() {
   app.offline = true;
-  throw new Error('Der Server ist nicht erreichbar.');
+  throw new Error(t('Der Server ist nicht erreichbar.'));
 }
 
 const USER = 'yomibako-user';

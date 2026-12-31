@@ -1,4 +1,5 @@
 <script>
+  import { locale, t, tr } from '../lib/i18n.svelte.js';
   import { tick } from 'svelte';
   import { api } from '../lib/api.js';
   import { ARCHIVE, plan, readDrop } from '../lib/folder.js';
@@ -46,11 +47,11 @@
   });
 
   // --- Hochladen ---
-  const count = (n, one, many) => (n === 1 ? `Eine ${one}` : `${n} ${many}`);
+  const count = (n, one, many) => (n === 1 ? t('Eine {0}', one) : `${n} ${many}`);
   async function upload(found, folder = path) {
     if (!found.length) return;
     let { items, skipped } = plan(found, folder);
-    if (!items.length) return toast('Hier ist nichts zum Hochladen dabei. Es gehen CBZ, CBR, ZIP, RAR, PDF und Ordner mit Bildern.');
+    if (!items.length) return toast(t('Hier ist nichts zum Hochladen dabei. Es gehen CBZ, CBR, ZIP, RAR, PDF und Ordner mit Bildern.'));
 
     // Vorab prüfen: Das erspart das Übertragen großer Dateien, die es schon gibt.
     const target = (f) => (f.folder ? `${f.folder}/${f.name}` : f.name);
@@ -62,10 +63,10 @@
 
     const total = items.reduce((sum, i) => sum + i.files.reduce((s, f) => s + f.file.size, 0), 0);
     const free = data?.free ?? Infinity;
-    if (total > free) return toast(`Dafür ist nicht genug Platz: ${size(total)} nötig, ${size(free)} frei.`);
+    if (total > free) return toast(t('Dafür ist nicht genug Platz: {0} nötig, {1} frei.', size(total), size(free)));
     const notes = [
-      same && (same === 1 ? 'Ein Buch gibt es hier schon.' : `${same} Bücher gibt es hier schon.`),
-      skipped && `${count(skipped, 'andere Datei', 'andere Dateien')} übersprungen.`,
+      same && (same === 1 ? t('Ein Buch gibt es hier schon.') : t('{0} Bücher gibt es hier schon.', same)),
+      skipped && t('{0} übersprungen.', count(skipped, t('andere Datei'), t('andere Dateien'))),
     ].filter(Boolean);
     if (notes.length) toast(notes.join(' '));
     addUploads(items);
@@ -103,7 +104,7 @@
   }
   async function move(paths, folder) {
     await api.post('/admin/files/move', { paths, folder });
-    toast(`${paths.length === 1 ? paths[0].split('/').at(-1) : `${paths.length} Einträge`} nach ${folder || 'Lokale Dateien'} verschoben`);
+    toast(t('{0} nach {1} verschoben', paths.length === 1 ? paths[0].split('/').at(-1) : t('{0} Einträge', paths.length), folder || t('Lokale Dateien')));
     selected = [];
     await load(path);
   }
@@ -146,32 +147,32 @@
     if (action?.type !== 'delete') return '';
     const chosen = entries.filter((e) => action.paths.includes(e.path));
     const books = chosen.reduce((sum, e) => sum + (e.type === 'folder' ? e.count : e.type === 'book' ? 1 : 0), 0);
-    const what = chosen.length === 1 ? `„${chosen[0].name}“` : `${chosen.length} Einträge`;
-    return `${what} endgültig vom Container löschen?${books ? ` Das betrifft ${books === 1 ? 'ein Buch' : `${books} Bücher`}.` : ''}`;
+    const what = chosen.length === 1 ? `„${chosen[0].name}“` : t('{0} Einträge', chosen.length);
+    return t('{0} endgültig vom Container löschen?{1}', what, books ? t(' Das betrifft {0}.', books === 1 ? t('ein Buch') : t('{0} Bücher', books)) : '');
   });
-  const titles = { folder: 'Neuer Ordner', rename: 'Umbenennen', move: 'Verschieben nach', delete: 'Löschen' };
-  const buttons = { folder: 'Anlegen', rename: 'Umbenennen', move: 'Verschieben', delete: 'Löschen' };
+  const titles = { folder: t('Neuer Ordner'), rename: t('Umbenennen'), move: t('Verschieben nach'), delete: t('Löschen') };
+  const buttons = { folder: t('Anlegen'), rename: t('Umbenennen'), move: t('Verschieben'), delete: t('Löschen') };
 
   const size = (bytes) =>
     bytes >= 1e9
-      ? `${(bytes / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB`
+      ? `${(bytes / 1e9).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`
       : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.ceil(bytes / 1e3)} KB`;
   function details(entry) {
-    if (entry.type === 'folder') return entry.count === 1 ? '1 Buch' : `${entry.count} Bücher`;
-    if (entry.type === 'other') return `${size(entry.size)}, kein Buch`;
-    return [entry.size !== null && size(entry.size), entry.parts > 1 && `${entry.parts} Teile`, entry.page_count && `${entry.page_count} Seiten`].filter(Boolean).join(', ');
+    if (entry.type === 'folder') return entry.count === 1 ? t('1 Buch') : t('{0} Bücher', entry.count);
+    if (entry.type === 'other') return t('{0}, kein Buch', size(entry.size));
+    return [entry.size !== null && size(entry.size), entry.parts > 1 && t('{0} Teile', entry.parts), entry.page_count && t('{0} Seiten', entry.page_count)].filter(Boolean).join(', ');
   }
 </script>
 
 <div class="stack">
   <div class="row spread">
-    <h1>Lokale Dateien</h1>
-    {#if data}<span class="muted">{size(data.free)} frei</span>{/if}
+    <h1>{t('Lokale Dateien')}</h1>
+    {#if data}<span class="muted">{t('{0} frei', size(data.free))}</span>{/if}
   </div>
-  <p class="muted">Diese Bücher liegen auf der Platte des Containers und sind auch lesbar, wenn das NAS aus ist. Jeder Ordner mit Büchern wird eine Serie.</p>
+  <p class="muted">{t('Diese Bücher liegen auf der Platte des Containers und sind auch lesbar, wenn das NAS aus ist. Jeder Ordner mit Büchern wird eine Serie.')}</p>
 
-  <nav class="crumbs" aria-label="Ordnerpfad">
-    {#each [{ name: 'Lokale Dateien', path: '' }, ...crumbs] as crumb, i (crumb.path)}
+  <nav class="crumbs" aria-label={t('Ordnerpfad')}>
+    {#each [{ name: t('Lokale Dateien'), path: '' }, ...crumbs] as crumb, i (crumb.path)}
       {#if i}<span aria-hidden="true">/</span>{/if}
       <a
         href={link(crumb.path)} aria-current={crumb.path === path ? 'page' : undefined} class={{ target: dragOver === crumb.path && crumb.path !== path }}
@@ -181,56 +182,56 @@
   </nav>
 
   {#if missing}
-    <p>{missing} <a href="#/files">Zum Anfang</a></p>
+    <p>{missing} <a href="#/files">{t('Zum Anfang')}</a></p>
   {:else if data}
     <div class="row tools">
       {#if selected.length}
-        <strong>{selected.length} ausgewählt</strong>
-        <button onclick={() => ask('move', [...selected])}>Verschieben</button>
-        {#if selected.length === 1}<button onclick={() => ask('rename', [...selected])}>Umbenennen</button>{/if}
-        <button class="danger" onclick={() => ask('delete', [...selected])}>Löschen</button>
-        <button class="quiet" onclick={() => (selected = [])}>Auswahl aufheben</button>
+        <strong>{t('{0} ausgewählt', selected.length)}</strong>
+        <button onclick={() => ask('move', [...selected])}>{t('Verschieben')}</button>
+        {#if selected.length === 1}<button onclick={() => ask('rename', [...selected])}>{t('Umbenennen')}</button>{/if}
+        <button class="danger" onclick={() => ask('delete', [...selected])}>{t('Löschen')}</button>
+        <button class="quiet" onclick={() => (selected = [])}>{t('Auswahl aufheben')}</button>
       {:else}
-        <button class="primary" onclick={() => picker.click()}>Dateien hochladen</button>
-        {#if canPickFolders}<button onclick={() => folderPicker.click()}>Ordner hochladen</button>{/if}
-        <button onclick={() => ask('folder')}>Neuer Ordner</button>
+        <button class="primary" onclick={() => picker.click()}>{t('Dateien hochladen')}</button>
+        {#if canPickFolders}<button onclick={() => folderPicker.click()}>{t('Ordner hochladen')}</button>{/if}
+        <button onclick={() => ask('folder')}>{t('Neuer Ordner')}</button>
       {/if}
       <input
-        bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label="Dateien zum Hochladen"
+        bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label={t('Dateien zum Hochladen')}
         onchange={picked}
       />
-      <input bind:this={folderPicker} class="picker" type="file" webkitdirectory tabindex="-1" aria-label="Ordner zum Hochladen" onchange={picked} />
+      <input bind:this={folderPicker} class="picker" type="file" webkitdirectory tabindex="-1" aria-label={t('Ordner zum Hochladen')} onchange={picked} />
     </div>
 
-    {#if uploads.queue.length > 1}<p class="muted">{finished} von {uploads.queue.length} hochgeladen</p>{/if}
+    {#if uploads.queue.length > 1}<p class="muted">{t('{0} von {1} hochgeladen', finished, uploads.queue.length)}</p>{/if}
     {#if uploads.queue.length}
-      <ul class="list panel queue" aria-label="Uploads">
+      <ul class="list panel queue" aria-label={t('Uploads')}>
         {#each uploads.queue as item, n (n)}
           <li>
             <div class="row spread">
-              <span class="name">{item.name}{item.images ? ` (${item.images} Bilder)` : ''}</span>
+              <span class="name">{item.name}{item.images ? t(' ({0} Bilder)', item.images) : ''}</span>
               <span class={item.error ? 'error' : 'muted'}>
-                {#if item.status === 'waiting'}Wartet
-                {:else if item.status === 'done'}Fertig
+                {#if item.status === 'waiting'}{t('Wartet')}
+                {:else if item.status === 'done'}{t('Fertig')}
                 {:else if item.status === 'failed'}{item.error}
                 {:else if item.progress < 1}{Math.floor(item.progress * 100)} %
-                {:else}Wird geprüft …{/if}
+                {:else}{t('Wird geprüft …')}{/if}
               </span>
             </div>
-            {#if item.status === 'sending'}<progress value={item.progress} aria-label="Fortschritt von {item.name}"></progress>{/if}
+            {#if item.status === 'sending'}<progress value={item.progress} aria-label={t('Fortschritt von {0}', item.name)}></progress>{/if}
           </li>
         {/each}
       </ul>
     {/if}
 
     <div
-      class={['files panel', { target: dragOver === path }]} role="group" aria-label="Inhalt des Ordners"
+      class={['files panel', { target: dragOver === path }]} role="group" aria-label={t('Inhalt des Ordners')}
       ondragover={(e) => isFiles(e) && over(e, path)} ondragleave={() => (dragOver = null)} ondrop={(e) => drop(e, path)}
     >
       {#if entries.length}
         <label class="entry all">
           <input type="checkbox" checked={allSelected} onchange={() => (selected = allSelected ? [] : entries.map((e) => e.path))} />
-          <span>Alle auswählen</span>
+          <span>{t('Alle auswählen')}</span>
         </label>
         <ul>
           {#each entries as entry (entry.path)}
@@ -241,7 +242,7 @@
               ondragleave={() => (dragOver = null)}
               ondrop={(e) => entry.type === 'folder' && drop(e, entry.path)}
             >
-              <input type="checkbox" value={entry.path} bind:group={selected} aria-label="{entry.name} auswählen" />
+              <input type="checkbox" value={entry.path} bind:group={selected} aria-label={t('{0} auswählen', entry.name)} />
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                 {#if entry.type === 'folder'}<path d="M3 6h7l2 2h9v11H3z" />{:else}<path d="M6 3h9l4 4v14H6zM15 3v4h4" />{/if}
               </svg>
@@ -249,17 +250,17 @@
                 {#if entry.type === 'folder'}<a href={link(entry.path)} draggable="false"><strong>{entry.name}</strong></a>
                 {:else if entry.type === 'book'}<a href="#/series/{entry.series_id}" draggable="false">{entry.name}</a>
                 {:else}{entry.name}{/if}
-                {#if entry.error}<p class="error">{entry.error}</p>{/if}
+                {#if entry.error}<p class="error">{tr(entry.error)}</p>{/if}
               </div>
               <span class="muted">{details(entry)}</span>
             </li>
           {/each}
         </ul>
       {:else}
-        <p class="empty muted">Dieser Ordner ist leer. Zieh Dateien oder ganze Ordner hierher oder lade sie hoch.</p>
+        <p class="empty muted">{t('Dieser Ordner ist leer. Zieh Dateien oder ganze Ordner hierher oder lade sie hoch.')}</p>
       {/if}
     </div>
-    <p class="muted hint">Zieh Einträge mit der Maus auf einen Ordner oder den Pfad oben, um sie zu verschieben.</p>
+    <p class="muted hint">{t('Zieh Einträge mit der Maus auf einen Ordner oder den Pfad oben, um sie zu verschieben.')}</p>
   {/if}
 </div>
 
@@ -270,20 +271,20 @@
       {#if action.type === 'delete'}
         <p>{deleteText}</p>
       {:else if action.type === 'move'}
-        <div class="folders" role="radiogroup" aria-label="Zielordner">
+        <div class="folders" role="radiogroup" aria-label={t('Zielordner')}>
           {#each action.folders as folder (folder)}
             <label style:padding-left="{12 + 20 * (folder ? folder.split('/').length : 0)}px">
               <input type="radio" name="folder" value={folder} bind:group={action.folder} />
-              <span>{folder ? folder.split('/').at(-1) : 'Lokale Dateien'}</span>
+              <span>{folder ? folder.split('/').at(-1) : t('Lokale Dateien')}</span>
             </label>
           {/each}
         </div>
       {:else}
-        <label>Name<input bind:value={action.name} maxlength="200" required /></label>
+        <label>{t('Name')}<input bind:value={action.name} maxlength="200" required /></label>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row end">
-        <button type="button" onclick={() => dialog.close()}>Abbrechen</button>
+        <button type="button" onclick={() => dialog.close()}>{t('Abbrechen')}</button>
         <button class="primary" disabled={busy || (action.type === 'move' && action.folder === path)}>{buttons[action.type]}</button>
       </div>
     </form>

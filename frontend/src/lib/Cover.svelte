@@ -1,4 +1,5 @@
 <script>
+  import { t } from './i18n.svelte.js';
   import { coverUrl } from './api.js';
   let { href, src = null, id, version, title, subtitle = '', progress = null, done = false, fresh = '', available = true } = $props();
   let failed = $state(false);
@@ -11,7 +12,7 @@
     {:else}
       <img src={src ?? coverUrl(id, version)} alt="" loading="lazy" onerror={() => (failed = true)} />
     {/if}
-    {#if !available}<span class="tag">Nicht erreichbar</span>{:else if fresh}<span class="tag fresh">{fresh}</span>{:else if done}<span class="tag">Gelesen</span>{/if}
+    {#if !available}<span class="tag">{t('Nicht erreichbar')}</span>{:else if fresh}<span class="tag fresh">{fresh}</span>{:else if done}<span class="tag">{t('Gelesen')}</span>{/if}
     {#if progress !== null}<span class="bar"><span style:width="{progress * 100}%"></span></span>{/if}
   </div>
   <strong>{title}</strong>

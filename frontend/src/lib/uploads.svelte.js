@@ -1,3 +1,5 @@
+import { t, tr } from './i18n.svelte.js';
+
 // Liegt außerhalb der Seite, damit Uploads beim Wechsel der Ansicht weiterlaufen.
 export const uploads = $state({ queue: [], finished: 0 });
 
@@ -49,15 +51,15 @@ function sendFile({ file, name, folder }, scan, onProgress) {
     request.setRequestHeader('X-Yomibako', '1');
     request.setRequestHeader('Content-Type', 'application/octet-stream');
     request.upload.onprogress = (event) => onProgress(event.loaded);
-    request.onerror = () => resolve('Die Verbindung wurde unterbrochen.');
+    request.onerror = () => resolve(t('Die Verbindung wurde unterbrochen.'));
     request.onload = () => {
       if (request.status === 201) return resolve('');
-      if (request.status === 413) return resolve('Der Reverse Proxy lässt so große Dateien nicht durch.');
+      if (request.status === 413) return resolve(t('Der Reverse Proxy lässt so große Dateien nicht durch.'));
       try {
         const { detail } = JSON.parse(request.responseText);
-        resolve(typeof detail === 'string' ? detail : 'Das hat nicht geklappt.');
+        resolve(typeof detail === 'string' ? tr(detail) : t('Das hat nicht geklappt.'));
       } catch {
-        resolve('Das hat nicht geklappt.');
+        resolve(t('Das hat nicht geklappt.'));
       }
     };
     request.send(file);
