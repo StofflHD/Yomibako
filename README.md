@@ -14,7 +14,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Mehrere Benutzer:** eigene Konten mit Lesefortschritt und Lesezeichen samt Notizen. Der Admin legt sie an, eine offene Registrierung gibt es nicht.
 - **Weiterlesen:** auf jedem Gerät an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
-- **Upload:** Der Admin kann Dateien im Browser hochladen. Sie liegen im Container und sind auch ohne NAS lesbar.
+- **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
 
 Unterstützt werden CBZ, CBR, ZIP, RAR (Version 4 und 5) und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. PDF geht noch nicht.
@@ -85,9 +85,9 @@ pct set 120 -mp0 /pfad/auf/dem/host/manga,mp=/mnt/manga,ro=1 && pct reboot 120
 chmod -R o+rX /pfad/auf/dem/host/manga
 ```
 
-### Hochladen ohne NAS
+### Lokale Bücher ohne NAS
 
-In der Verwaltung lassen sich CBZ, CBR, ZIP und RAR hochladen und wieder löschen. Sie liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+Unter **Dateien** lassen sich CBZ, CBR, ZIP und RAR hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
 
 ```bash
 pct resize 120 rootfs +10G
@@ -170,14 +170,9 @@ Tests:
 
 Der fertige Frontend-Build in `yomibako/static` ist eingecheckt, damit der LXC kein Node braucht. Nach Änderungen am Frontend `npm run build` ausführen und mit einchecken.
 
-## Geplant
+## Roadmap
 
-- PDF
-- Zugriffsrechte und Altersfreigabe pro Bibliothek
-- AniList: Metadaten und Lesefortschritt, standardmäßig aus
-- OPDS und Mihon-Anbindung
-- Offline-Lesen als installierbare Web-App
-- Leselisten
+Offene Punkte und Ideen stehen in [ROADMAP.md](ROADMAP.md).
 
 ## Lizenz
 

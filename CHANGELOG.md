@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.4.0
+
+- Neuer Bereich „Dateien“ für lokale Bücher: Ordner anlegen, verschieben, umbenennen, löschen und direkt in Ordner hochladen
+- Beim Verschieben bleiben Fortschritt, Lesezeichen und Reader-Einstellungen erhalten
+- Roadmap mit den offenen Punkten
+
 ## 0.3.1
 
 - CBR-Dateien mit Steuerzeichen im Inhaltsverzeichnis lassen sich öffnen (Meldung „Invalid control character“)

@@ -44,8 +44,8 @@
       <section class="stack">
         <h1>Noch keine Mangas</h1>
         {#if app.user.role === 'admin'}
-          <p>Lade in der Verwaltung Dateien hoch oder lege CBZ, CBR und Bildordner in den Medienordner.</p>
-          <a class="button" href="#/admin" style="justify-self: start">Zur Verwaltung</a>
+          <p>Lade unter „Dateien“ Bücher hoch oder lege CBZ, CBR und Bildordner in den Medienordner.</p>
+          <a class="button" href="#/files" style="justify-self: start">Zu den Dateien</a>
         {:else}
           <p>Sobald Mangas im Medienordner liegen, erscheinen sie hier.</p>
         {/if}

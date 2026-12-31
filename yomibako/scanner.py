@@ -331,7 +331,7 @@ class ScanWorker:
     def __init__(self, config: Config):
         self.config = config
         self.status = {"running": False, "finished_at": None, "result": None, "error": None}
-        self._local_lock = threading.Lock()
+        self.local_lock = threading.RLock()
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
 
@@ -350,7 +350,7 @@ class ScanWorker:
 
     def scan_local(self, retry_broken: bool = False) -> dict:
         """Liest nur den lokalen Ordner ein, ohne auf das NAS zu warten."""
-        with self._local_lock:
+        with self.local_lock:
             db = database.connect(self.config.db_path)
             try:
                 return scan(db, self.config.upload_dir, retry_broken, local=True)

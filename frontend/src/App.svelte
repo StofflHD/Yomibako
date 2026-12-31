@@ -3,6 +3,7 @@
   import { app, toast } from './lib/state.svelte.js';
   import Admin from './pages/Admin.svelte';
   import Bookmarks from './pages/Bookmarks.svelte';
+  import Files from './pages/Files.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
   import Login from './pages/Login.svelte';
@@ -26,15 +27,16 @@
   start();
 
   const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, settings: Settings };
+  const adminPages = { files: Files, admin: Admin };
   const Page = $derived(
-    app.route.page === 'admin' && app.user?.role === 'admin' ? Admin : (pages[app.route.page] ?? Home),
+    (app.user?.role === 'admin' && adminPages[app.route.page]) || (pages[app.route.page] ?? Home),
   );
   const links = $derived([
     ['', 'Start'],
     ['library', 'Bibliothek'],
     ['bookmarks', 'Lesezeichen'],
     ['settings', 'Konto'],
-    ...(app.user?.role === 'admin' ? [['admin', 'Verwaltung']] : []),
+    ...(app.user?.role === 'admin' ? [['files', 'Dateien'], ['admin', 'Verwaltung']] : []),
   ]);
 
   window.addEventListener('unhandledrejection', (event) => {

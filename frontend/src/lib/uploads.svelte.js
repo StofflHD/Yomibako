@@ -3,10 +3,10 @@ export const uploads = $state({ queue: [], finished: 0 });
 
 let running = false;
 
-export function addFiles(files, series) {
+export function addFiles(files, folder) {
   uploads.queue = uploads.queue.filter((u) => u.status !== 'done');
   for (const file of files) {
-    uploads.queue.push({ file, name: file.name, series, status: 'waiting', progress: 0, error: '' });
+    uploads.queue.push({ file, name: file.name, folder, status: 'waiting', progress: 0, error: '' });
   }
   run();
 }
@@ -30,7 +30,7 @@ function send(item) {
   return new Promise((resolve) => {
     // fetch kann keinen Upload-Fortschritt melden.
     const request = new XMLHttpRequest();
-    const query = new URLSearchParams({ name: item.name, series: item.series });
+    const query = new URLSearchParams({ name: item.name, folder: item.folder });
     request.open('POST', `/api/admin/uploads?${query}`);
     request.setRequestHeader('X-Yomibako', '1');
     request.setRequestHeader('Content-Type', 'application/octet-stream');

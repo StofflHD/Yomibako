@@ -16,12 +16,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, auth, rar
+from . import __version__, auth, files, rar
 from . import db as database
 from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
 from .config import Config
-from .scanner import LOCAL, ScanWorker, is_local, real_path
-from .uploads import Upload, UploadError, free_space, remove_leftovers
+from .files import FileError
+from .scanner import ScanWorker, real_path
+from .uploads import Upload, free_space, remove_leftovers
 
 COOKIE = "yomibako_session"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -593,29 +594,86 @@ def start_scan(request: Request, admin: Admin):
     request.app.state.scanner.trigger()
 
 
-@api.get("/admin/uploads")
-def list_uploads(request: Request, admin: Admin, db: Db):
-    directory = request.app.state.config.upload_dir
-    rows = db.execute(
-        "SELECT b.id, b.path, b.size, b.added_at, b.error, b.series_id FROM books b"
-        " WHERE b.kind = 'zip' AND NOT b.missing ORDER BY b.added_at DESC, b.id DESC"
-    )
+# --- Dateiverwaltung (lokaler Ordner) ----------------------------------------
+
+
+@api.get("/admin/files")
+def list_files(request: Request, admin: Admin, db: Db, path: str = ""):
+    root = request.app.state.config.upload_dir
+    return {"path": path, "free": free_space(root), "entries": files.listing(db, root, path)}
+
+
+@api.get("/admin/files/folders")
+def list_folders(request: Request, admin: Admin, db: Db):
+    return files.folders(db, request.app.state.config.upload_dir)
+
+
+class NewFolder(BaseModel):
+    parent: str = ""
+    name: str
+
+
+class Rename(BaseModel):
+    path: str
+    name: str
+
+
+class Selection(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=5000)
+
+
+class Move(Selection):
+    folder: str
+
+
+@api.post("/admin/files/folders", status_code=201)
+def add_folder(body: NewFolder, request: Request, admin: Admin):
     return {
-        "free": free_space(directory) if directory.is_dir() else 0,
-        "books": [
-            {**dict(r), "path": r["path"].removeprefix(LOCAL)} for r in rows if is_local(r["path"])
-        ],
+        "path": files.create_folder(request.app.state.config.upload_dir, body.parent, body.name)
     }
+
+
+# Die Sperre verhindert, dass ein Scan den halb erledigten Umzug sieht.
+@api.post("/admin/files/rename")
+def rename_file(body: Rename, request: Request, admin: Admin, db: Db):
+    state = request.app.state
+    with state.scanner.local_lock:
+        path = files.rename(db, state.config.upload_dir, body.path, body.name)
+        state.scanner.scan_local()
+    return {"path": path}
+
+
+@api.post("/admin/files/move", status_code=204)
+def move_files(body: Move, request: Request, admin: Admin, db: Db):
+    state = request.app.state
+    with state.scanner.local_lock:
+        files.move(db, state.config.upload_dir, body.paths, body.folder)
+        state.scanner.scan_local()
+
+
+@api.post("/admin/files/delete", status_code=204)
+def delete_files(body: Selection, request: Request, admin: Admin, db: Db):
+    state = request.app.state
+    with state.scanner.local_lock:
+        gone = [
+            book["id"]
+            for path, book in files.local_books(db).items()
+            if any(files.inside(path, p) for p in body.paths)
+        ]
+        files.delete(state.config.upload_dir, body.paths)
+        state.scanner.scan_local()
+    for book_id in gone:
+        state.rar_cache.forget(book_id)
 
 
 # Der Dateiinhalt kommt roh im Body. So landet er direkt auf der Platte, statt
 # erst als Formular zwischengespeichert zu werden.
 @api.post("/admin/uploads", status_code=201)
-async def upload_book(request: Request, admin: Admin, name: str, series: str = ""):
+async def upload_book(request: Request, admin: Admin, name: str, folder: str = ""):
     state = request.app.state
     length = request.headers.get("content-length", "")
     size = int(length) if length.isdecimal() else 0
-    upload = await run_in_threadpool(Upload, state.config.upload_dir, name, series, size)
+    upload = await run_in_threadpool(Upload, state.config.upload_dir, name, folder, size)
     try:
         buffer = bytearray()
         async for chunk in request.stream():
@@ -626,27 +684,11 @@ async def upload_book(request: Request, admin: Admin, name: str, series: str = "
         await run_in_threadpool(upload.write, bytes(buffer))
         await run_in_threadpool(upload.finish)
     except ClientDisconnect:
-        raise UploadError(400, "Der Upload wurde abgebrochen.") from None
+        raise FileError(400, "Der Upload wurde abgebrochen.") from None
     finally:
         upload.discard()
     await run_in_threadpool(state.scanner.scan_local)
     return {"path": upload.path}
-
-
-@api.delete("/admin/uploads/{book_id}", status_code=204)
-def delete_upload(book_id: int, request: Request, admin: Admin, db: Db):
-    book, state = get_book(db, book_id), request.app.state
-    if not is_local(book["path"]) or book["kind"] != "zip":
-        raise HTTPException(400, "Nur hochgeladene Dateien lassen sich hier löschen.")
-    path = media_path(request, book)
-    path.unlink(missing_ok=True)
-    if path.parent != state.config.upload_dir:
-        try:
-            path.parent.rmdir()
-        except OSError:
-            pass  # enthält noch andere Bücher
-    state.rar_cache.forget(book_id)
-    state.scanner.scan_local()
 
 
 @api.get("/health")
@@ -706,8 +748,8 @@ def create_app(config: Config | None = None) -> FastAPI:
     async def book_error(request: Request, exc: BookError):
         return JSONResponse({"detail": str(exc)}, 422)
 
-    @app.exception_handler(UploadError)
-    async def upload_error(request: Request, exc: UploadError):
+    @app.exception_handler(FileError)
+    async def file_error(request: Request, exc: FileError):
         return JSONResponse({"detail": str(exc)}, exc.status)
 
     @app.exception_handler(ValueError)
