@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 async function login(page, target = '/#/files') {
@@ -23,7 +25,7 @@ test('Der Admin-Bereich verlangt eine Anmeldung', async ({ page }) => {
   await login(page, '/#/login');
   await expect(page.getByRole('heading', { name: 'Verwaltung' })).toBeVisible();
   await page.getByRole('link', { name: 'Konto' }).click();
-  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await page.getByRole('button', { name: 'Abmelden' }).first().click();
   await expect(page.getByRole('link', { name: 'Anmelden' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Verwaltung' })).toHaveCount(0);
 });
@@ -54,7 +56,7 @@ test('Dateien verwalten', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(row(page, 'Neu.cbz')).toBeVisible();
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'kaputt.cbz', mimeType: '', buffer: Buffer.from('nix') });
+  await page.getByLabel('Dateien zum Hochladen').setInputFiles({ name: 'kaputt.cbz', mimeType: '', buffer: Buffer.from('nix') });
   await expect(page.getByText('Die Datei ist beschädigt oder kein CBZ/CBR-Archiv.')).toBeVisible();
 
   await page.getByLabel('Alle auswählen').check();
@@ -68,4 +70,58 @@ test('Dateien verwalten', async ({ page }) => {
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Einträge entfernen' }).click();
   await expect(page.getByText('verschwundenes Buch')).toHaveCount(0);
+});
+
+test('Ganze Ordner hochladen', async ({ page }, info) => {
+  // 1×1-Bilder; der Scanner braucht nur die Namen.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const root = info.outputPath('Sammlung');
+  for (const file of ['Serie A/Kapitel 1/1.png', 'Serie A/Kapitel 1/2.png', 'Serie A/Kapitel 2/1.png', 'notiz.txt']) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), png);
+  }
+  await login(page);
+  const picker = page.getByLabel('Ordner zum Hochladen');
+  await picker.setInputFiles(root);
+  await expect(page.getByText('2 von 2 hochgeladen')).toBeVisible();
+  await expect(page.getByText('Eine andere Datei übersprungen.')).toBeVisible();
+  await row(page, 'Sammlung').getByRole('link').click();
+  await row(page, 'Serie A').getByRole('link').click();
+  await expect(row(page, 'Kapitel 1')).toContainText('2 Seiten');
+
+  // Noch einmal mit einer neuen Seite: Nur sie wird übertragen.
+  fs.writeFileSync(path.join(root, 'Serie A/Kapitel 2/2.png'), png);
+  await page.goto('/#/files');
+  let sent = 0;
+  page.on('request', (request) => (sent += request.url().includes('/uploads?')));
+  await picker.setInputFiles(root);
+  await expect(page.getByText('Ein Buch gibt es hier schon.')).toBeVisible();
+  await expect(page.getByText('Fertig')).toBeVisible();
+  expect(sent).toBe(1);
+  await page.goto('/#/files?path=Sammlung/Serie A');
+  await expect(row(page, 'Kapitel 2')).toContainText('2 Seiten');
+});
+
+test('Ordner hineinziehen', async ({ page }) => {
+  await login(page);
+  await expect(page.getByRole('group', { name: 'Inhalt des Ordners' })).toBeVisible();
+  // Echte Ordner lassen sich im Testbrowser nicht ziehen, daher nachgebaute Einträge.
+  await page.evaluate(() => {
+    const file = (name) => ({ name, isDirectory: false, file: (resolve) => resolve(new File([name], name)) });
+    const folder = (name, children) => ({
+      name,
+      isDirectory: true,
+      createReader: () => ({ readEntries: (resolve) => resolve(children.splice(0, 100)) }),
+    });
+    const pages = Array.from({ length: 120 }, (_, n) => file(`${n + 1}.jpg`));
+    const entry = folder('Gezogen', [folder('Kapitel 1', pages)]);
+    const items = [{ kind: 'file', webkitGetAsEntry: () => entry, getAsFile: () => null }];
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { items, types: ['Files'] } });
+    document.querySelector('.files').dispatchEvent(event);
+  });
+  await expect(page.getByText('Gezogen/Kapitel 1 (120 Bilder)')).toBeVisible();
+  await expect(page.getByText('Fertig')).toBeVisible();
+  await row(page, 'Gezogen').getByRole('link').click();
+  await expect(row(page, 'Kapitel 1')).toContainText('120 Seiten');
 });

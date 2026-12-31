@@ -3,10 +3,12 @@ export const uploads = $state({ queue: [], finished: 0 });
 
 let running = false;
 
-export function addFiles(files, folder) {
+/** items: [{ name, images?, files: [{ file, name, folder }] }], je Eintrag ein Buch */
+export function addUploads(items) {
   uploads.queue = uploads.queue.filter((u) => u.status !== 'done');
-  for (const file of files) {
-    uploads.queue.push({ file, name: file.name, folder, status: 'waiting', progress: 0, error: '' });
+  // files bleibt außerhalb des Zustands, sonst würde jede Datei einzeln überwacht.
+  for (const { name, images = 0, files } of items) {
+    uploads.queue.push({ name, images, take: () => files, status: 'waiting', progress: 0, error: '' });
   }
   run();
 }
@@ -20,21 +22,33 @@ async function run() {
     next.status = 'sending';
     next.error = await send(next);
     next.status = next.error ? 'failed' : 'done';
-    next.file = null;
+    next.take = null;
     uploads.finished += 1;
   }
   running = false;
 }
 
-function send(item) {
+async function send(item) {
+  const files = item.take();
+  const total = files.reduce((sum, f) => sum + f.file.size, 0) || 1;
+  let done = 0;
+  for (const [n, file] of files.entries()) {
+    const error = await sendFile(file, n === files.length - 1, (bytes) => (item.progress = Math.min(1, (done + bytes) / total)));
+    if (error) return files.length > 1 ? `${file.name}: ${error}` : error;
+    done += file.file.size;
+  }
+  return '';
+}
+
+function sendFile({ file, name, folder }, scan, onProgress) {
   return new Promise((resolve) => {
     // fetch kann keinen Upload-Fortschritt melden.
     const request = new XMLHttpRequest();
-    const query = new URLSearchParams({ name: item.name, folder: item.folder });
+    const query = new URLSearchParams({ name, folder, scan });
     request.open('POST', `/api/admin/uploads?${query}`);
     request.setRequestHeader('X-Yomibako', '1');
     request.setRequestHeader('Content-Type', 'application/octet-stream');
-    request.upload.onprogress = (event) => (item.progress = event.loaded / event.total);
+    request.upload.onprogress = (event) => onProgress(event.loaded);
     request.onerror = () => resolve('Die Verbindung wurde unterbrochen.');
     request.onload = () => {
       if (request.status === 201) return resolve('');
@@ -46,7 +60,7 @@ function send(item) {
         resolve('Das hat nicht geklappt.');
       }
     };
-    request.send(item.file);
+    request.send(file);
   });
 }
 

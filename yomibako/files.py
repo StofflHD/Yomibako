@@ -130,6 +130,19 @@ def folders(db: sqlite3.Connection, root: Path) -> list[str]:
     return sorted(result, key=lambda p: [natural_key(part) for part in p.split("/")])
 
 
+def existing(root: Path, paths: list[str]) -> dict[str, int]:
+    """Größe aller genannten Dateien, die es schon gibt."""
+    found = {}
+    for path in paths:
+        try:
+            full = resolve(root, path)
+        except (FileError, OSError, ValueError):
+            continue  # gibt es nicht oder lehnt der Upload mit Begründung ab
+        if full.is_file():
+            found[path] = full.stat().st_size
+    return found
+
+
 def create_folder(root: Path, parent: str, name: str) -> str:
     directory = resolve(root, parent)
     path = join(parent, check_name(name, "Der Ordnername"))

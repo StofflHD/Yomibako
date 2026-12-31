@@ -775,10 +775,23 @@ def delete_files(body: Selection, request: Request, admin: Admin, db: Db):
         state.rar_cache.forget(book_id)
 
 
+class UploadCheck(BaseModel):
+    paths: list[str] = Field(max_length=100_000)
+
+
+@api.post("/admin/uploads/check")
+def check_uploads(body: UploadCheck, request: Request, admin: Admin):
+    """Sagt vorab, was schon da ist. So lässt sich ein Ordner erneut hochladen."""
+    return files.existing(request.app.state.config.upload_dir, body.paths)
+
+
 # Der Dateiinhalt kommt roh im Body. So landet er direkt auf der Platte, statt
 # erst als Formular zwischengespeichert zu werden.
 @api.post("/admin/uploads", status_code=201)
-async def upload_book(request: Request, admin: Admin, name: str, folder: str = ""):
+async def upload_book(
+    request: Request, admin: Admin, name: str, folder: str = "", scan: bool = True
+):
+    """scan=false, wenn noch weitere Seiten desselben Bildordners folgen."""
     state = request.app.state
     length = request.headers.get("content-length", "")
     size = int(length) if length.isdecimal() else 0
@@ -796,7 +809,8 @@ async def upload_book(request: Request, admin: Admin, name: str, folder: str = "
         raise FileError(400, "Der Upload wurde abgebrochen.") from None
     finally:
         upload.discard()
-    await run_in_threadpool(state.scanner.scan_local)
+    if scan:
+        await run_in_threadpool(state.scanner.scan_local)
     return {"path": upload.path}
 
 

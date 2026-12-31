@@ -5,7 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from .archive import ARCHIVE_TYPES
+from .archive import ARCHIVE_TYPES, is_image
 from .files import FileError, check_name, join
 from .rar import OLD_PART, is_volume
 from .scanner import inspect
@@ -24,8 +24,11 @@ class Upload:
     def __init__(self, directory: Path, name: str, folder: str, size: int):
         name = check_name(name, "Der Dateiname")
         self.old_part = bool(OLD_PART.fullmatch(name))
-        if PurePosixPath(name).suffix.lower() not in ARCHIVE_TYPES and not self.old_part:
-            raise FileError(400, "Nur CBZ, CBR, ZIP und RAR lassen sich hochladen.")
+        # Seite eines Bildordners; in keinem Ordner wäre sie kein Buch.
+        self.page = bool(folder) and (is_image(name) or name == "ComicInfo.xml")
+        archive = PurePosixPath(name).suffix.lower() in ARCHIVE_TYPES or self.old_part
+        if not archive and not self.page:
+            raise FileError(400, "Nur CBZ, CBR, ZIP, RAR und Ordner mit Bildern sind möglich.")
         self.directory = directory
         parts = folder.split("/") if folder else []
         self.path = join("/".join(check_name(p, "Der Ordnername") for p in parts), name)
@@ -55,7 +58,7 @@ class Upload:
         """Prüft das Archiv und verschiebt es an seinen Platz."""
         self.file.close()
         # Einzelne Teile lassen sich erst prüfen, wenn alle da sind. Das macht der Scan.
-        if not is_volume(self.temp):
+        if not self.page and not is_volume(self.temp):
             error = inspect(self.temp, "zip")["error"]
             if self.old_part:
                 error = "Das ist kein Teil eines RAR-Archivs."

@@ -1,11 +1,11 @@
 <script>
   import { tick } from 'svelte';
   import { api } from '../lib/api.js';
+  import { ARCHIVE, plan, readDrop } from '../lib/folder.js';
   import { app, toast } from '../lib/state.svelte.js';
-  import { addFiles, uploads } from '../lib/uploads.svelte.js';
+  import { addUploads, uploads } from '../lib/uploads.svelte.js';
 
   // .r00, .r01 … sind Teile alter mehrteiliger RAR-Archive.
-  const TYPES = /(\.part\d+)?\.(cbz|cbr|zip|rar|r\d\d)$/i;
   const ACCEPT = ['.cbz', '.cbr', '.zip', '.rar', ...Array.from({ length: 100 }, (_, n) => `.r${String(n).padStart(2, '0')}`)].join();
   const path = $derived(app.route.query.get('path') ?? '');
   const crumbs = $derived(path ? path.split('/').map((name, i, all) => ({ name, path: all.slice(0, i + 1).join('/') })) : []);
@@ -20,6 +20,7 @@
   let error = $state('');
   let busy = $state(false);
   let picker = $state();
+  let folderPicker = $state();
 
   const link = (target) => `#/files${target ? `?path=${encodeURIComponent(target)}` : ''}`;
   const entries = $derived(data?.entries ?? []);
@@ -45,21 +46,37 @@
   });
 
   // --- Hochladen ---
-  function upload(files, folder = path) {
-    // Vorab prüfen: Das erspart das Übertragen großer Dateien, die der Server ablehnt.
-    const accepted = [];
-    let free = data?.free ?? Infinity;
-    for (const file of files) {
-      if (!TYPES.test(file.name)) toast(`${file.name}: Nur CBZ, CBR, ZIP und RAR lassen sich hochladen.`);
-      else if (folder === path && entries.some((e) => e.name === file.name)) toast(`${file.name} gibt es hier schon.`);
-      else if (file.size > free) toast(`${file.name}: Dafür ist nicht genug Platz frei.`);
-      else {
-        accepted.push(file);
-        free -= file.size;
-      }
-    }
-    addFiles(accepted, folder);
+  const count = (n, one, many) => (n === 1 ? `Eine ${one}` : `${n} ${many}`);
+  async function upload(found, folder = path) {
+    if (!found.length) return;
+    let { items, skipped } = plan(found, folder);
+    if (!items.length) return toast('Hier ist nichts zum Hochladen dabei. Es gehen CBZ, CBR, ZIP, RAR und Ordner mit Bildern.');
+
+    // Vorab prüfen: Das erspart das Übertragen großer Dateien, die es schon gibt.
+    const target = (f) => (f.folder ? `${f.folder}/${f.name}` : f.name);
+    const existing = await api.post('/admin/uploads/check', { paths: items.flatMap((i) => i.files.map(target)) });
+    const present = (f) => existing[target(f)] === f.file.size;
+    const before = items.length;
+    items = items.map((i) => ({ ...i, files: i.files.filter((f) => !present(f)) })).filter((i) => i.files.length);
+    const same = before - items.length;
+
+    const total = items.reduce((sum, i) => sum + i.files.reduce((s, f) => s + f.file.size, 0), 0);
+    const free = data?.free ?? Infinity;
+    if (total > free) return toast(`Dafür ist nicht genug Platz: ${size(total)} nötig, ${size(free)} frei.`);
+    const notes = [
+      same && (same === 1 ? 'Ein Buch gibt es hier schon.' : `${same} Bücher gibt es hier schon.`),
+      skipped && `${count(skipped, 'andere Datei', 'andere Dateien')} übersprungen.`,
+    ].filter(Boolean);
+    if (notes.length) toast(notes.join(' '));
+    addUploads(items);
   }
+  const picked = (event) => {
+    const input = event.currentTarget;
+    upload([...input.files].map((file) => ({ file, path: file.webkitRelativePath || file.name })));
+    input.value = '';
+  };
+  const canPickFolders = 'webkitdirectory' in document.createElement('input');
+  const finished = $derived(uploads.queue.filter((u) => u.status === 'done').length);
 
   // --- Verschieben mit der Maus ---
   const isFiles = (event) => event.dataTransfer.types.includes('Files');
@@ -81,7 +98,7 @@
     dragOver = null;
     const paths = dragged;
     dragged = null;
-    if (!paths) return upload(event.dataTransfer.files, target);
+    if (!paths) return upload(await readDrop(event.dataTransfer), target);
     if (target !== path) await move(paths, target);
   }
   async function move(paths, folder) {
@@ -103,7 +120,7 @@
     dialog.showModal();
     const input = dialog.querySelector('input');
     if (type === 'rename' && input) {
-      const dot = action.name.match(TYPES)?.index ?? action.name.length;
+      const dot = action.name.match(ARCHIVE)?.index ?? action.name.length;
       input.setSelectionRange(0, dot);
     }
   }
@@ -174,21 +191,24 @@
         <button class="danger" onclick={() => ask('delete', [...selected])}>Löschen</button>
         <button class="quiet" onclick={() => (selected = [])}>Auswahl aufheben</button>
       {:else}
-        <button class="primary" onclick={() => picker.click()}>Hochladen</button>
+        <button class="primary" onclick={() => picker.click()}>Dateien hochladen</button>
+        {#if canPickFolders}<button onclick={() => folderPicker.click()}>Ordner hochladen</button>{/if}
         <button onclick={() => ask('folder')}>Neuer Ordner</button>
       {/if}
       <input
         bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label="Dateien zum Hochladen"
-        onchange={(e) => { upload(e.currentTarget.files); e.currentTarget.value = ''; }}
+        onchange={picked}
       />
+      <input bind:this={folderPicker} class="picker" type="file" webkitdirectory tabindex="-1" aria-label="Ordner zum Hochladen" onchange={picked} />
     </div>
 
+    {#if uploads.queue.length > 1}<p class="muted">{finished} von {uploads.queue.length} hochgeladen</p>{/if}
     {#if uploads.queue.length}
       <ul class="list panel queue" aria-label="Uploads">
         {#each uploads.queue as item, n (n)}
           <li>
             <div class="row spread">
-              <span class="name">{item.folder ? `${item.folder}/` : ''}{item.name}</span>
+              <span class="name">{item.name}{item.images ? ` (${item.images} Bilder)` : ''}</span>
               <span class={item.error ? 'error' : 'muted'}>
                 {#if item.status === 'waiting'}Wartet
                 {:else if item.status === 'done'}Fertig
@@ -236,7 +256,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="empty muted">Dieser Ordner ist leer. Zieh Dateien hierher oder lade sie hoch.</p>
+        <p class="empty muted">Dieser Ordner ist leer. Zieh Dateien oder ganze Ordner hierher oder lade sie hoch.</p>
       {/if}
     </div>
     <p class="muted hint">Zieh Einträge mit der Maus auf einen Ordner oder den Pfad oben, um sie zu verschieben.</p>
@@ -276,7 +296,7 @@
   .crumbs a[aria-current] { font-weight: 700; text-decoration: none; }
   .tools { min-height: 42px; }
   .picker { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
-  .queue { padding: 8px 20px; }
+  .queue { padding: 8px 20px; max-height: 40vh; overflow: auto; }
   progress { width: 100%; margin-top: 8px; accent-color: var(--accent); }
   .files { padding: 0; }
   .target { outline: 3px solid var(--accent); outline-offset: -3px; }

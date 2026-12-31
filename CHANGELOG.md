@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.6.0
+
+- Unter „Dateien“ lassen sich ganze Ordner samt Unterordnern hochladen, per Knopf oder Drag & Drop. Ordner mit Einzelbildern gehen auch.
+- Schon vorhandene Dateien werden dabei übersprungen, ein abgebrochener Ordner lässt sich also einfach erneut hochladen
+
 ## 0.5.0
 
 **Achtung, neues Verhalten:** Lesen geht jetzt ohne Anmeldung. Wer die Adresse erreicht, kann alle Mangas lesen. Dateien und Verwaltung bleiben geschützt.

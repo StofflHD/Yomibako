@@ -119,3 +119,25 @@ def test_full_disk(admin, library, cbz, monkeypatch):
 
 def test_only_admins(reader, cbz):
     assert send(reader, "a.cbz", cbz).status_code == 403
+
+
+def test_image_folder(admin, library):
+    from conftest import image
+
+    for name, last in (("1.jpg", False), ("2.jpg", True)):
+        params = {"name": name, "folder": "Neu/Kapitel 1", "scan": last}
+        response = admin.post("/api/admin/uploads", params=params, content=image())
+        assert response.status_code == 201
+        assert ("Neu" in titles(admin)) == last
+    entry = admin.get("/api/admin/files", params={"path": "Neu"}).json()["entries"][0]
+    assert (entry["type"], entry["page_count"]) == ("book", 2)
+    # Lose Bilder ohne Ordner ergeben kein Buch.
+    assert send(admin, "1.jpg", image()).status_code == 400
+
+
+def test_check_reports_existing_files(admin, library, reader, cbz):
+    send(admin, "1.cbz", cbz, "A")
+    paths = ["A/1.cbz", "A/2.cbz", "A", "../media/Einzelband.cbz", "x\0y", ""]
+    url = "/api/admin/uploads/check"
+    assert admin.post(url, json={"paths": paths}).json() == {"A/1.cbz": len(cbz)}
+    assert reader.post(url, json={"paths": paths}).status_code == 403
