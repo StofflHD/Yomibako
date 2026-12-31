@@ -96,6 +96,9 @@ MIGRATIONS = [
         PRIMARY KEY (user_id, book_id)
     ) WITHOUT ROWID;
     """,
+    """
+    ALTER TABLE progress ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

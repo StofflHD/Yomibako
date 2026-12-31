@@ -176,6 +176,20 @@ def test_progress_is_per_user(admin, reader):
     assert admin.get("/api/home").json()["reading"] == []
 
 
+def test_hidden_until_opened_again(admin, reader):
+    book = series(reader)["books"][0]
+    url = f"/api/books/{book['id']}"
+    for client in (admin, reader):
+        client.put(f"{url}/progress", json={"page": 1})
+    assert reader.put(f"{url}/hide").status_code == 204
+    assert reader.get("/api/home").json()["reading"] == []
+    assert reader.get("/api/home").json()["up_next"] == []
+    assert series(reader)["books"][0]["page"] == 1
+    assert len(admin.get("/api/home").json()["reading"]) == 1
+    reader.put(f"{url}/progress", json={"page": 1})
+    assert len(reader.get("/api/home").json()["reading"]) == 1
+
+
 def test_finished_book_leads_to_next(reader):
     first, second, _ = series(reader)["books"]
     reader.put(f"/api/books/{first['id']}/progress", json={"page": 2})

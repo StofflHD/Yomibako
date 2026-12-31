@@ -13,7 +13,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch.
 - **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Nur Dateien und Verwaltung sind mit Passwort geschützt.
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
-- **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter.
+- **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.

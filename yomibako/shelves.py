@@ -86,9 +86,12 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
 def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
     """Gibt Fortschritt, Lesezeichen und Seitenpaare an die andere Kopie weiter."""
     db.execute(
-        "INSERT INTO progress SELECT user_id, ?, page, completed, updated_at FROM progress"
+        "INSERT INTO progress (user_id, book_id, page, completed, updated_at, hidden)"
+        " SELECT user_id, ?, page, completed, updated_at, hidden FROM progress"
         " WHERE book_id = ? ON CONFLICT DO UPDATE SET"
         " page = CASE WHEN excluded.updated_at > updated_at THEN excluded.page ELSE page END,"
+        " hidden = CASE WHEN excluded.updated_at > updated_at THEN excluded.hidden"
+        " ELSE hidden END,"
         " completed = max(completed, excluded.completed),"
         " updated_at = max(updated_at, excluded.updated_at)",
         (target, source),

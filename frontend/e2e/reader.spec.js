@@ -127,3 +127,33 @@ test('Ränder abschneiden, Seiten versetzen, Übersicht', async ({ page }) => {
   await expect(cropped(9)).toBeVisible();
   await expect(overview).toHaveCount(0);
 });
+
+test('„Weiterlesen“ bearbeiten', async ({ page }) => {
+  const item = (name) => page.getByRole('group', { name });
+  for (const [series, book] of [['Bergwacht', 'Band 1'], ['Bergwacht', 'Band 3'], ['Zwei Inseln', 'Band 2']]) {
+    await openBook(page, series, book);
+    await page.keyboard.press('ArrowLeft');
+    await expect(pageImage(page, 2)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Seite 2 von 12').first()).toBeVisible();
+  }
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await item('Bergwacht, Band 1').getByRole('button', { name: 'Ausblenden' }).click();
+  await expect(item('Bergwacht, Band 1')).toHaveCount(0);
+  await item('Zwei Inseln, Band 2').getByRole('button', { name: 'Gelesen' }).click();
+  await expect(item('Zwei Inseln, Band 2')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Als Nächstes' })).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await item('Bergwacht, Band 3').getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(page.getByRole('heading', { name: 'Weiterlesen' })).toHaveCount(0);
+
+  // Öffnen holt ein ausgeblendetes Buch an der alten Stelle zurück.
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Bergwacht' }).click();
+  await page.locator('a.book', { hasText: 'Band 1' }).click();
+  await expect(pageImage(page, 2)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goto('/#/');
+  await expect(page.getByText('Band 1 · Seite 2 von 12')).toBeVisible();
+});

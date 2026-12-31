@@ -319,7 +319,7 @@ def home(user: Viewer, db: Db, online: Online):
         db,
         user["id"],
         online,
-        "b.hidden_by IS NULL AND p.completed = 0 AND b.error IS NULL"
+        "b.hidden_by IS NULL AND NOT p.hidden AND p.completed = 0 AND b.error IS NULL"
         " ORDER BY p.updated_at DESC LIMIT 20",
     )
     # Nächstes ungelesenes Buch jeder Serie, in der zuletzt ein Buch beendet
@@ -389,7 +389,8 @@ def save_progress(db, user_id: int, book_id: int, page: int, completed: bool) ->
     db.execute(
         "INSERT INTO progress (user_id, book_id, page, completed, updated_at)"
         " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET page = excluded.page,"
-        " completed = max(completed, excluded.completed), updated_at = excluded.updated_at",
+        " completed = max(completed, excluded.completed), updated_at = excluded.updated_at,"
+        " hidden = 0",
         (user_id, book_id, page, completed, time.time()),
     )
 
@@ -568,6 +569,16 @@ def update_progress(book_id: int, body: PageRead, user: Profile, db: Db):
 @api.put("/books/{book_id}/read", status_code=204)
 def mark_book(book_id: int, body: ReadState, user: Profile, db: Db):
     mark(db, user["id"], [get_book(db, book_id)], body.completed)
+
+
+@api.put("/books/{book_id}/hide", status_code=204)
+def hide_book(book_id: int, user: Profile, db: Db):
+    """Nimmt ein Buch aus „Weiterlesen“, bis es wieder geöffnet wird."""
+    with db:
+        db.execute(
+            "UPDATE progress SET hidden = 1 WHERE user_id = ? AND book_id = ?",
+            (user["id"], book_id),
+        )
 
 
 # --- Lesezeichen ------------------------------------------------------------

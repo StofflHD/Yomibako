@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.9.0
+
+- „Weiterlesen“ auf der Startseite lässt sich bearbeiten: Bücher ausblenden, als gelesen markieren oder den Fortschritt zurücksetzen
+
 ## 0.8.0
 
 - Reader: Ränder abschneiden, einstellbar je Serie. Doppelseiten bleiben dabei gleich groß, Seitenzahlen und Bilder werden nie angeschnitten.
