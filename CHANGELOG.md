@@ -1,5 +1,10 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- Yomibako Konverter für Windows: wandelt CBR und CB7 verlustfrei in CBZ um und verkleinert vorhandene CBZ verlustfrei. Anleitung in [konverter/README.md](konverter/README.md).
+- Wird aus einer CBR- oder CB7-Datei eine CBZ mit demselben Namen, bleiben Lesestand, Lesezeichen und Listen erhalten.
+
 ## 0.30.0
 
 - Auch die Bibliothek zeigt Mangas und Comics getrennt untereinander, mit Suche, Filter und Sortierung für beide.

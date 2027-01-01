@@ -69,3 +69,19 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+
+  konverter:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: konverter
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yomibako-konverter
+          path: konverter/target/release/*.exe
