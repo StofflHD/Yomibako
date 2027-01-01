@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.33.0
+
+- Das Setup fragt nach der Größe der Festplatte und nach dem Arbeitsspeicher. Die Vorschläge bleiben 4 GB und 512 MB. Ohne Fragen geht es mit `YB_DISK` und `YB_RAM`.
+
 ## 0.32.0
 
 - Der Konverter benennt auf Wunsch die Seiten nach dem Archiv: `Band 1.cbz` enthält danach `Band 1 - 001.jpg`, `Band 1 - 002.jpg` und so weiter. Die Reihenfolge bleibt gleich.

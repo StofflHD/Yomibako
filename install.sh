@@ -12,6 +12,7 @@
 #   YB_CTID=150 YB_MEDIA=/tank/manga bash install.sh -y
 #
 # Variablen: YB_CTID YB_HOSTNAME YB_ROOTFS_STORAGE YB_TEMPLATE_STORAGE YB_BRIDGE
+#            YB_DISK (Festplatte in GB, ab 4) YB_RAM (Arbeitsspeicher in MB, ab 512)
 #            YB_NET (dhcp | 192.168.1.50/24) YB_GW
 #            YB_MEDIA (Manga-Ordner auf dem Host)
 #            YB_USER YB_PASSWORD (Anmeldung; mit -y ohne Passwort wird eins erzeugt)
@@ -178,6 +179,21 @@ pick_template() {
   die "Keine Debian-Vorlage gefunden (pveam available --section system)"
 }
 
+# to_number VARIABLE Mindestwert Einheit "Bezeichnung" - „2 GB“ wird beim RAM zu 2048
+to_number() {
+  local value=${!1//[[:space:]]/} number
+  value=${value^^}
+  [[ $value =~ ^0*([1-9][0-9]{0,6})(M|MB|G|GB)?$ ]] ||
+    die "$4: bitte eine ganze Zahl in $3 angeben, z. B. $2"
+  number=${BASH_REMATCH[1]}
+  case "$3:${BASH_REMATCH[2]}" in
+    MB:G*) number=$((number * 1024)) ;;
+    GB:M*) die "$4: bitte in GB angeben, z. B. $2" ;;
+  esac
+  ((number >= $2)) || die "$4: mindestens $2 $3"
+  printf -v "$1" '%s' "$number"
+}
+
 ask_media() {
   echo -e "\n  Ordner mit deinen Mangas auf diesem Proxmox-Host. Yomibako darf ihn nur lesen."
   echo "  NAS-Freigaben aus Proxmox liegen meist unter /mnt/pve/<Name>."
@@ -198,8 +214,8 @@ create_ct() {
   [[ $YB_NET != dhcp && -n ${YB_GW:-} ]] && net+=",gw=$YB_GW"
   [[ -n $YB_MEDIA ]] && mount=(--mp0 "$YB_MEDIA,mp=/mnt/manga,ro=1")
   pct create "$CTID" "$YB_TEMPLATE_STORAGE:vztmpl/$TEMPLATE" \
-    --hostname "$YB_HOSTNAME" --cores 1 --memory 512 --swap 512 \
-    --rootfs "$YB_ROOTFS_STORAGE:4" --net0 "$net" ${mount[@]+"${mount[@]}"} \
+    --hostname "$YB_HOSTNAME" --cores 1 --memory "$YB_RAM" --swap 512 \
+    --rootfs "$YB_ROOTFS_STORAGE:$YB_DISK" --net0 "$net" ${mount[@]+"${mount[@]}"} \
     --unprivileged 1 --features nesting=1 --onboot 1 \
     --tags "$MARK" --description "Yomibako Manga-Reader (Port $PORT)" || return 1
   pct start "$CTID"
@@ -311,6 +327,10 @@ do_install() {
   ask YB_HOSTNAME "Hostname" "yomibako"
   ask YB_ROOTFS_STORAGE "Speicher für den Container" "$(pick_storage rootdir local-lvm lvmthin)"
   require_storage "$YB_ROOTFS_STORAGE"
+  ask YB_DISK "Festplatte in GB (mehr, wenn du Mangas in den Container hochlädst)" "4"
+  to_number YB_DISK 4 GB "Festplatte"
+  ask YB_RAM "Arbeitsspeicher in MB" "512"
+  to_number YB_RAM 512 MB "Arbeitsspeicher"
   ask YB_TEMPLATE_STORAGE "Speicher für die Debian-Vorlage" "$(pick_storage vztmpl local)"
   require_storage "$YB_TEMPLATE_STORAGE"
   ask YB_BRIDGE "Netzwerk-Bridge" "vmbr0"
@@ -325,7 +345,7 @@ do_install() {
   ask_passwords
 
   echo -e "\n${BD}Zusammenfassung${CL}
-  Container     $CTID ($YB_HOSTNAME), 1 CPU, 512 MB RAM, 4 GB auf $YB_ROOTFS_STORAGE
+  Container     $CTID ($YB_HOSTNAME), 1 CPU, $YB_RAM MB RAM, $YB_DISK GB auf $YB_ROOTFS_STORAGE
   Netzwerk      $YB_BRIDGE, $YB_NET${YB_GW:+, Gateway $YB_GW}
   Manga-Ordner  ${YB_MEDIA:-später einrichten}
   Anmeldung     $YB_USER\n"

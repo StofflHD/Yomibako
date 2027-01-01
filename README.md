@@ -51,7 +51,7 @@ Auf dem Proxmox-Host als root:
 bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh)
 ```
 
-Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup legt einen kleinen Debian-Container an (1 CPU, 512 MB RAM, 4 GB), bindet deinen Manga-Ordner nur lesend ein, richtet die Anmeldung für die Verwaltung ein und zeigt am Ende die Adresse.
+Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup legt einen kleinen Debian-Container an (1 CPU, 512 MB RAM und 4 GB Platte, beides wählbar), bindet deinen Manga-Ordner nur lesend ein, richtet die Anmeldung für die Verwaltung ein und zeigt am Ende die Adresse.
 
 | Option | Wirkung |
 |---|---|
@@ -63,7 +63,7 @@ Ein paar Fragen beantworten (Enter übernimmt den Vorschlag), fertig. Das Setup 
 Ohne Fragen, zum Beispiel:
 
 ```bash
-YB_CTID=150 YB_MEDIA=/tank/manga bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh) -y
+YB_CTID=150 YB_DISK=20 YB_RAM=1024 YB_MEDIA=/tank/manga bash <(curl -fsSL https://raw.githubusercontent.com/StofflHD/Yomibako/main/install.sh) -y
 ```
 
 Alle Variablen stehen am Anfang von [install.sh](install.sh).
@@ -109,10 +109,16 @@ chmod -R o+rX /pfad/auf/dem/host/manga
 
 ### Lokale Bücher ohne NAS
 
-Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ordner hochladen, auch mehrere auf einmal, und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ordner hochladen, auch mehrere auf einmal, und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Wie groß die Platte ist, fragt das Setup bei der Installation (`YB_DISK`). Später gibst du dem Container auf dem Host mehr Platz, hier 10 GB für Container `120`:
 
 ```bash
 pct resize 120 rootfs +10G
+```
+
+Mehr Arbeitsspeicher, hier 1024 MB:
+
+```bash
+pct set 120 -memory 1024
 ```
 
 Gelöschtes liegt 30 Tage im **Papierkorb** und belegt so lange noch Platz. Beim Wiederherstellen kommen auch Lesestände und Lesezeichen zurück. Wer den Platz sofort braucht, leert ihn unter **Dateien → Papierkorb**.
