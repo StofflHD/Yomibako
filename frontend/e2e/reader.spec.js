@@ -275,3 +275,66 @@ test('Favoriten und Leselisten', async ({ page }) => {
   await expect(page.getByText('Eine Leseliste reiht')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Urlaub' })).toHaveCount(0);
 });
+
+test('Kleinere Bilder, auch beim Offline-Speichern', async ({ page, context }) => {
+  await openBook(page, 'Glasstadt', 'Band 1');
+  const source = (n) => pageImage(page, n).evaluate((img) => img.currentSrc);
+  expect(await source(1)).not.toContain('small');
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await page.getByLabel('Bilder').selectOption('small');
+  await expect.poll(() => source(1)).toContain('small=true');
+  await expect.poll(() => pageImage(page, 1).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  const type = await page.evaluate(async (url) => (await fetch(url)).headers.get('content-type'), await source(1));
+  expect(type).toBe('image/webp');
+
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Glasstadt' }).click();
+  await page.getByRole('button', { name: 'Band 1: Offline speichern' }).click();
+  await expect(page.getByRole('button', { name: 'Band 1: Offline entfernen' })).toBeVisible();
+  await page.locator('a.book', { hasText: 'Band 1' }).click();
+  await expect(pageImage(page, 1)).toBeVisible();
+  // Ohne Verbindung reicht die kleine Fassung, auch wenn jetzt das Original eingestellt ist.
+  await context.setOffline(true);
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await page.getByLabel('Bilder').selectOption('original');
+  await page.reload();
+  await expect.poll(() => pageImage(page, 1).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await source(1)).not.toContain('small');
+  await page.keyboard.press('o');
+  await expect.poll(() => page.getByAltText('Zu Seite 4').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await context.setOffline(false);
+});
+
+test('Serien ausblenden', async ({ page }) => {
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Rote Laternen' }).click();
+  await page.getByRole('button', { name: 'Band 1 als gelesen markieren' }).click();
+  await expect(page.getByRole('button', { name: 'Band 1 als ungelesen markieren' })).toBeVisible();
+  await page.goto('/#/');
+  await page.getByRole('button', { name: '„Als Nächstes“ bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Serie Rote Laternen ausblenden' }).click();
+  await expect(page.getByRole('heading', { name: 'Als Nächstes' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Rote Laternen' })).toHaveCount(0);
+
+  await page.goto('/#/library');
+  await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Rote Laternen' })).toHaveCount(0);
+  await page.getByLabel('Lesestatus').selectOption('hidden');
+  await expect(page.getByRole('link', { name: 'Bergwacht' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Rote Laternen' }).click();
+  await page.getByRole('button', { name: 'Wieder einblenden' }).click();
+  await page.goto('/#/');
+  await expect(page.getByRole('heading', { name: 'Als Nächstes' })).toBeVisible();
+});
+
+test('Fehlende Bände', async ({ page }) => {
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Solo' }).click();
+  await expect(page.getByText(/fehlt|fehlen/)).toHaveCount(0);
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Lücke' }).click();
+  await expect(page.getByText('Es fehlen die Bände 2, 4–5')).toBeVisible();
+});

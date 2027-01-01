@@ -19,6 +19,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen. Kommt in einer angefangenen Serie ein Band dazu, ist er als „Neu“ markiert, bis du ihn öffnest, höchstens 30 Tage.
 - **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList. Titel, Autor, Beschreibung und Cover lassen sich von Hand ändern.
 - **Favoriten und Leselisten:** Bände aus beliebigen Serien in eigener Reihenfolge lesen.
+- **Aufgeräumt:** Serien ausblenden, die dich nicht interessieren. Lücken wie „Band 4 fehlt“ stehen auf der Seite der Serie.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
 - **NAS und lokal gemischt:** Dieselbe Serie erscheint nur einmal. Ist das NAS aus, sind seine Bücher gekennzeichnet und die lokalen weiter lesbar.
 - **Robust:** Umbenannte oder kurzzeitig fehlende Dateien verlieren weder Fortschritt noch Lesezeichen.
@@ -114,6 +115,14 @@ Browser erlauben beides nur über HTTPS, also über einen [Reverse Proxy](docs/r
 - **Installieren:** unter **Einstellungen** (oder **Konto**), auf iPhone und iPad in Safari über *Teilen → Zum Home-Bildschirm*. Die App hat dort einen eigenen Lesestand; mit einem Konto ist er überall gleich.
 - **Offline lesen:** In einer Serie beim Buch auf **Offline speichern** tippen und warten, bis es fertig ist. Unter **Offline** stehen alle gespeicherten Bücher. Den Lesestand trägt Yomibako nach, sobald der Server wieder erreichbar ist. Lesezeichen und Einstellungen brauchen eine Verbindung.
 - Beim Abmelden werden die gespeicherten Bücher vom Gerät entfernt. Schützt du einen Ordner nachträglich, bleiben schon gespeicherte Kopien auf den Geräten.
+
+### Unterwegs Daten sparen
+
+Im Reader unter **Ansicht → Bilder** auf **Kleiner, spart Daten** stellen. Der Server verkleinert die Seiten dann beim Lesen auf Handygröße. Das gilt nur für dieses Gerät, auch beim Offline-Speichern. Beim starken Vergrößern ist das Original schärfer.
+
+### Fehlende Bände
+
+Yomibako liest die Nummern aus `ComicInfo.xml` oder dem Dateinamen, etwa `v04`, `Band 4`, `Kapitel 12` oder `Naruto 012`. Gezählt wird bis zur höchsten vorhandenen Nummer. Ob danach noch Bände erschienen sind, zeigt es nicht an.
 
 ### Serien bearbeiten
 

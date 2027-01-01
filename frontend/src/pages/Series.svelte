@@ -30,6 +30,13 @@
     await (series.favorite ? api.delete : api.put)(`/series/${id}/favorite`);
     series.favorite = !series.favorite;
   }
+  async function hide() {
+    await (series.hidden ? api.delete : api.put)(`/series/${id}/hidden`);
+    series.hidden = !series.hidden;
+    toast(series.hidden ? t('Ausgeblendet. Du findest die Serie in der Bibliothek unter „Ausgeblendet“.') : t('Wieder eingeblendet.'));
+  }
+  const spans = (ranges) => ranges.map(([from, to]) => (from === to ? from : `${from}–${to}`)).join(', ');
+  const single = (ranges) => ranges.length === 1 && ranges[0][0] === ranges[0][1];
   let original = $state(false); // Beschreibung auf Englisch
 
   const readable = $derived(series?.books.filter((b) => !b.error) ?? []);
@@ -99,6 +106,7 @@
         <button onclick={markAll}>{allRead ? t('Fortschritt zurücksetzen') : t('Alles als gelesen markieren')}</button>
         <button onclick={favorite} aria-pressed={!!series.favorite}>{series.favorite ? t('★ Favorit') : t('☆ Zu Favoriten')}</button>
         <button onclick={() => picker.open()}>{t('Auf Leseliste')}</button>
+        <button class="quiet" onclick={hide}>{series.hidden ? t('Wieder einblenden') : t('Ausblenden')}</button>
         {#if admin}<button class="quiet" onclick={() => (editing = !editing)} aria-expanded={editing}>{t('Bearbeiten')}</button>{/if}
       </div>
       {#if editing}
@@ -113,6 +121,14 @@
       {/if}
       {#if !series.books.every((b) => b.available)}
         <p class="away">{t('Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.')}</p>
+      {/if}
+      {#if Object.keys(series.gaps).length}
+        {@const { volumes, chapters, numbers } = series.gaps}
+        <p class="gaps">
+          {#if volumes}<span>{single(volumes) ? t('Band {0} fehlt', spans(volumes)) : t('Es fehlen die Bände {0}', spans(volumes))}</span>{/if}
+          {#if chapters}<span>{single(chapters) ? t('Kapitel {0} fehlt', spans(chapters)) : t('Es fehlen die Kapitel {0}', spans(chapters))}</span>{/if}
+          {#if numbers}<span>{single(numbers) ? t('Nummer {0} fehlt', spans(numbers)) : t('Es fehlen die Nummern {0}', spans(numbers))}</span>{/if}
+        </p>
       {/if}
       <ul class="list">
         {#each series.books as book (book.id)}
@@ -158,6 +174,7 @@
   .book { flex: 1; min-width: 0; display: grid; text-decoration: none; }
   a.book:hover strong { color: var(--accent); }
   .away { padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); }
+  .gaps { display: grid; color: var(--muted); font-weight: 600; }
   .faded { opacity: 0.55; }
   .fresh { margin-left: 4px; padding: 1px 7px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; font-weight: 600; }
   .completed strong { font-weight: 500; color: var(--muted); }

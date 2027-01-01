@@ -81,11 +81,12 @@ def arrange(db: sqlite3.Connection) -> None:
                     " FROM edits WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
-                db.execute(
-                    "INSERT OR IGNORE INTO favorites"
-                    " SELECT user_id, ? FROM favorites WHERE series_id = ?",
-                    (shelf, book["shelf_id"]),
-                )
+                for table in ("favorites", "hidden_series"):
+                    db.execute(
+                        f"INSERT OR IGNORE INTO {table}"
+                        f" SELECT user_id, ? FROM {table} WHERE series_id = ?",
+                        (shelf, book["shelf_id"]),
+                    )
                 edits.apply(db, shelf)
         for group in shelves.values():
             arrange_shelf(db, group)

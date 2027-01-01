@@ -1,5 +1,6 @@
 import { locale, t, tr } from './i18n.svelte.js';
 import { api, coverUrl, pageUrl } from './api.js';
+import { loadDisplay } from './display.js';
 import { forgetPlaces, pendingPlaces, placeSent } from './places.js';
 import { app, owner } from './state.svelte.js';
 
@@ -48,7 +49,8 @@ export async function saveBook({ id }) {
       offline.books[id] = { ...meta };
     };
     await note();
-    const waiting = [coverUrl(id, book.version), ...book.dimensions.map((_, page) => pageUrl(book, page))];
+    const { small } = loadDisplay(); // gespeichert wird in der Größe, in der hier gelesen wird
+    const waiting = [coverUrl(id, book.version), ...book.dimensions.map((_, page) => pageUrl(book, page, small))];
     const total = waiting.length;
     let done = 0;
     const worker = async () => {

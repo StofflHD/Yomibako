@@ -173,6 +173,7 @@ def test_take_over_reading_state(reader, app, db):
         "books": 3,
         "bookmarks": 2,
         "favorites": 0,
+        "hidden_series": 0,
         "lists": 0,
     }
     assert guest.get("/api/bookmarks").json()[0]["page"] == 1

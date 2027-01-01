@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from defusedxml import ElementTree
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import pdf, rar
 
@@ -25,6 +25,9 @@ IMAGE_TYPES = {
     ".avif": "image/avif",
 }
 MAX_IMAGE_BYTES = 100 * 1024 * 1024  # Schutz vor ZIP-Bomben
+# Breite verkleinerter Seiten, hochkant und quer: scharf auf jedem Handy
+SMALL, SMALL_WIDE = 1200, 2000
+MAX_WEBP = 16383  # größer kann WebP nicht
 MAX_INFO_BYTES = 1024 * 1024
 
 
@@ -331,6 +334,29 @@ def make_cover(raw: bytes, width: int) -> bytes:
             return out.getvalue()
     except Exception as exc:
         raise BookError(f"Cover nicht lesbar: {exc}") from exc
+
+
+def shrink(raw: bytes) -> bytes | None:
+    """Seite in Handygröße als WebP, oder None, wenn das Original die bessere Wahl ist."""
+    try:
+        with _open_image(io.BytesIO(raw)) as source:
+            if getattr(source, "is_animated", False):
+                return None
+            width = SMALL if source.height >= source.width else SMALL_WIDE
+            source.draft("RGB", (width, width))  # JPEG gleich kleiner entpacken
+            image = ImageOps.exif_transpose(source)
+            image = image.convert("RGBA" if image.has_transparency_data else "RGB")
+            if image.width > width:
+                height = round(image.height * width / image.width)
+                image = image.resize((width, height), Image.Resampling.LANCZOS)
+            if image.height > MAX_WEBP:  # langer Webtoon-Streifen
+                return None
+            out = io.BytesIO()
+            profile = source.info.get("icc_profile") if source.mode in ("RGB", "RGBA") else None
+            image.save(out, "WEBP", quality=75, method=2, icc_profile=profile)
+    except Exception:
+        return None  # dann versucht es der Browser mit dem Original
+    return out.getvalue() if out.tell() < len(raw) else None
 
 
 def dumps(value) -> str:

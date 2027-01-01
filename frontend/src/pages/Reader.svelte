@@ -95,7 +95,7 @@
     if (!book || webtoon) return;
     preloaded = [index + 1, index + 2, index - 1]
       .flatMap((i) => spreads[i] ?? [])
-      .map((p) => Object.assign(new Image(), { src: pageUrl(book, p) }));
+      .map((p) => Object.assign(new Image(), { src: pageUrl(book, p, display.small) }));
   });
 
   // --- Ränder: sichtbare Seiten und Nachbarn messen, damit beim Blättern nichts springt ---
@@ -106,7 +106,7 @@
     for (const p of [index, index + 1, index + 2, index - 1].flatMap((i) => spreads[i] ?? [])) {
       if (measuring.has(p)) continue;
       measuring.add(p);
-      measure(pageUrl(book, p)).then((box) => (borders[p] = box), () => (borders[p] = null));
+      measure(pageUrl(book, p, display.small)).then((box) => (borders[p] = box), () => (borders[p] = null));
     }
   });
   const crops = $derived.by(() => {
@@ -315,7 +315,7 @@
     <div class="failed" data-page={p}>{t('Seite {0} lässt sich nicht anzeigen.', p + 1)}</div>
   {:else}
     <img
-      src={pageUrl(book, p)} alt={t('Seite {0}', p + 1)} data-page={p} {style} draggable="false"
+      src={pageUrl(book, p, display.small)} alt={t('Seite {0}', p + 1)} data-page={p} {style} draggable="false"
       loading={webtoon ? 'lazy' : 'eager'} onerror={() => (failedPages[p] = true)}
     />
   {/if}
@@ -333,7 +333,7 @@
     role="img" aria-label={t('Seite {0}', p + 1)} data-page={p} preserveAspectRatio="{align}YMid"
     viewBox="{box.left * box.width} {box.top * box.height} {(1 - box.left - box.right) * box.width} {(1 - box.top - box.bottom) * box.height}"
   >
-    <image href={pageUrl(book, p)} width={box.width} height={box.height} />
+    <image href={pageUrl(book, p, display.small)} width={box.width} height={box.height} />
   </svg>
 {/snippet}
 
@@ -424,6 +424,12 @@
             <select value={settings.crop ? 'crop' : 'keep'} disabled={webtoon} onchange={(e) => change({ crop: e.currentTarget.value === 'crop' })}>
               <option value="keep">{t('Behalten')}</option>
               <option value="crop">{t('Abschneiden')}</option>
+            </select>
+          </label>
+          <label>{t('Bilder')}
+            <select value={display.small ? 'small' : 'original'} onchange={(e) => (display.small = e.currentTarget.value === 'small')}>
+              <option value="original">{t('Original')}</option>
+              <option value="small">{t('Kleiner, spart Daten')}</option>
             </select>
           </label>
           <label>{t('Farbton')}

@@ -36,6 +36,7 @@
       <option value="reading">{t('Angefangen')}</option>
       <option value="read">{t('Gelesen')}</option>
       <option value="favorites">{t('Favoriten')}</option>
+      <option value="hidden">{t('Ausgeblendet')}</option>
     </select>
     <select aria-label={t('Sortierung')} bind:value={sort}>
       <option value="title">{t('Nach Titel')}</option>

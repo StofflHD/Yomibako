@@ -62,11 +62,16 @@ async function keepShell(response) {
 
 async function picture(request, url, kind) {
   const saved = await caches.match(url.href, { ignoreVary: true });
-  if (saved) return saved;
-  if (kind !== 'thumbs') return fetch(request);
+  if (saved || kind === 'cover') return saved ?? fetch(request);
   // Vorschaubilder werden nicht mitgespeichert; die ganze Seite tut es auch.
-  const full = await caches.match(url.href.replace('/thumbs/', '/pages/'), { ignoreVary: true });
-  return full ?? fetch(request);
+  const original = url.href.replace('/thumbs/', '/pages/').replace('&small=true', '');
+  const full = await caches.match(original, { ignoreVary: true });
+  const small = full ? null : await caches.match(`${original}&small=true`, { ignoreVary: true });
+  if (full || (small && kind === 'thumbs')) return full ?? small;
+  if (!small) return fetch(request);
+  // Gespeichert ist nur die kleine Fassung, gewünscht das Original.
+  const response = await quick(request).catch(() => null);
+  return response?.ok ? response : small;
 }
 
 async function detail(event, id) {

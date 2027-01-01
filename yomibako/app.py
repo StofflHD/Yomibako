@@ -18,11 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, anilist, auth, backup, edits, files, lists, rar
+from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, rar
 from . import db as database
 from .access import allowed
 from .anilist import AniList, AniListError
-from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover
+from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover, shrink
 from .backup import BackupError, BackupWorker
 from .config import Config
 from .duplicates import Finder
@@ -305,6 +305,7 @@ def series_query(user: dict) -> str:
            {ART},
            EXISTS (SELECT 1 FROM favorites v WHERE v.series_id = s.id AND v.user_id = :user)
              AS favorite,
+           s.id IN (SELECT series_id FROM hidden_series WHERE user_id = :user) AS concealed,
            max(b.added_at) AS added_at, count(*) AS book_count,
            max(substr(b.path, 1, :length) = :local) AS has_local,
            sum(coalesce(p.completed, 0)) AS read_count, sum({fresh()}) AS fresh,
@@ -332,7 +333,7 @@ def list_series(
     db: Db,
     online: Online,
     q: str = "",
-    status: Literal["all", "unread", "reading", "read", "favorites"] = "all",
+    status: Literal["all", "unread", "reading", "read", "favorites", "hidden"] = "all",
     sort: Literal["title", "new", "recent"] = "title",
 ):
     escaped = q.strip().casefold()
@@ -344,7 +345,10 @@ def list_series(
         "reading": "read_at IS NOT NULL AND read_count < book_count",
         "read": "read_count = book_count",
         "favorites": "favorite",
+        "hidden": "concealed",
     }[status]
+    if status != "hidden":
+        having = f"NOT concealed AND ({having})"
     order = {
         "title": "s.sort_key",
         "new": "added_at DESC",
@@ -362,7 +366,7 @@ def list_series(
     result = []
     for row in rows:
         item = {**dict(row), "version": version(row), "available": online or bool(row["has_local"])}
-        del item["mtime"], item["size"], item["has_local"]
+        del item["mtime"], item["size"], item["has_local"], item["concealed"]
         result.append(item)
     return result
 
@@ -374,6 +378,7 @@ def home(user: Viewer, db: Db, online: Online):
         user,
         online,
         "b.hidden_by IS NULL AND NOT p.hidden AND p.completed = 0 AND b.error IS NULL"
+        " AND b.shelf_id NOT IN (SELECT series_id FROM hidden_series WHERE user_id = :user)"
         " ORDER BY p.updated_at DESC LIMIT 20",
     )
     # Nächstes ungelesenes Buch jeder Serie, in der zuletzt ein Buch beendet
@@ -391,7 +396,9 @@ def home(user: Viewer, db: Db, online: Online):
                     ORDER BY n.position LIMIT 1)
             FROM (SELECT d.shelf_id, max(d.position) AS position FROM books d
                   JOIN progress dp ON dp.book_id = d.id AND dp.user_id = :user
-                  WHERE dp.completed AND NOT d.missing GROUP BY d.shelf_id) done
+                  WHERE dp.completed AND NOT d.missing AND d.shelf_id NOT IN (
+                      SELECT series_id FROM hidden_series WHERE user_id = :user)
+                  GROUP BY d.shelf_id) done
             WHERE NOT EXISTS (
                 SELECT 1 FROM books o JOIN progress op ON op.book_id = o.id AND op.user_id = :user
                 WHERE o.shelf_id = done.shelf_id AND NOT o.missing AND NOT op.completed)
@@ -402,6 +409,10 @@ def home(user: Viewer, db: Db, online: Online):
         "reading": reading,
         "up_next": up_next,
         "new_series": list_series(user, db, online, sort="new")[:20],
+        # Nicht dasselbe wie „keine neuen Serien“: Es können alle ausgeblendet sein.
+        "empty": not db.execute(
+            f"SELECT 1 FROM books b WHERE {VISIBLE} AND {allowed(user)} LIMIT 1"
+        ).fetchone(),
     }
 
 
@@ -413,11 +424,12 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
                coalesce(nullif(m.summary, ''), s.summary) AS original,
                m.summary_de AS machine_de, e.summary AS own_summary, e.summary_de AS own_summary_de,
                m.anilist_id, m.info, e.cover IS NOT NULL AS own_cover, {ART},
-               EXISTS (SELECT 1 FROM favorites WHERE series_id = s.id AND user_id = ?) AS favorite
+               s.id IN (SELECT series_id FROM favorites WHERE user_id = :user) AS favorite,
+               s.id IN (SELECT series_id FROM hidden_series WHERE user_id = :user) AS hidden
         FROM series s LEFT JOIN metadata m ON m.series_id = s.id
-        LEFT JOIN edits e ON e.series_id = s.id WHERE s.id = ?
+        LEFT JOIN edits e ON e.series_id = s.id WHERE s.id = :series
         """,
-        (user["id"], series_id),
+        {"user": user["id"], "series": series_id},
     ).fetchone()
     books = query_books(
         db,
@@ -428,11 +440,21 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     )
     if not row or not books:
         raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
-    keys = ("id", "title", "writer", "anilist_id", "art", "favorite", "own_cover")
+    keys = ("id", "title", "writer", "anilist_id", "art", "favorite", "hidden", "own_cover")
     return {
         **{key: row[key] for key in keys},
         **edits.summaries(row),
         "info": json.loads(row["info"] or "{}"),
+        "gaps": gaps.find(
+            [
+                (r["path"], r["kind"], json.loads(r["info"]), r["shown"])
+                for r in db.execute(
+                    f"SELECT path, kind, info, {allowed(user)} AS shown FROM books b"
+                    f" WHERE shelf_id = ? AND {VISIBLE} ORDER BY position",
+                    (series_id,),
+                )
+            ]
+        ),
         "books": books,
     }
 
@@ -449,6 +471,23 @@ def remove_favorite(series_id: int, user: Profile, db: Db):
     with db:
         db.execute(
             "DELETE FROM favorites WHERE user_id = ? AND series_id = ?", (user["id"], series_id)
+        )
+
+
+@api.put("/series/{series_id}/hidden", status_code=204)
+def hide_series(series_id: int, user: Profile, db: Db):
+    """Nimmt eine Serie aus Bibliothek und Startseite, bis sie wieder eingeblendet wird."""
+    series_books(db, user, series_id)
+    with db:
+        db.execute("INSERT OR IGNORE INTO hidden_series VALUES (?, ?)", (user["id"], series_id))
+
+
+@api.delete("/series/{series_id}/hidden", status_code=204)
+def show_series(series_id: int, user: Profile, db: Db):
+    with db:
+        db.execute(
+            "DELETE FROM hidden_series WHERE user_id = ? AND series_id = ?",
+            (user["id"], series_id),
         )
 
 
@@ -650,13 +689,22 @@ def open_book(request: Request, book: sqlite3.Row, whole: bool = True) -> Book:
 
 
 @api.get("/books/{book_id}/pages/{page}")
-def page_image(book_id: int, page: int, request: Request, user: Viewer, db: Db):
+def page_image(
+    book_id: int, page: int, request: Request, user: Viewer, db: Db, small: bool = False
+):
+    """small: in Handygröße, sofern das Daten spart."""
     book = get_book(db, user, book_id)
     names = json.loads(book["pages"])
     if not 0 <= page < len(names):
         raise HTTPException(404, "Diese Seite gibt es nicht.")
     with open_book(request, book) as archive:
         data = archive.read(names[page])
+    if small:
+        with request.app.state.cover_slots:
+            reduced = shrink(data)
+        if reduced:
+            headers = {"Cache-Control": IMMUTABLE}
+            return Response(reduced, media_type="image/webp", headers=headers)
     media_type = IMAGE_TYPES[PurePosixPath(names[page]).suffix.lower()]
     return Response(data, media_type=media_type, headers={"Cache-Control": IMMUTABLE})
 

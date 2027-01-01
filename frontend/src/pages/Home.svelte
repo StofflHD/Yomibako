@@ -8,10 +8,12 @@
 
   let data = $state(null);
   let editing = $state(false);
+  let sorting = $state(false); // „Als Nächstes“ bearbeiten
   let busy = $state(false);
   async function load() {
     data = await api.get('/home');
     if (!data.reading.length) editing = false;
+    if (!data.up_next.length) sorting = false;
   }
   load();
 
@@ -20,6 +22,16 @@
     try {
       await api.put(`/books/${book.id}/${path}`, body);
       toast(`${book.series_title}, ${book.title}: ${message}`);
+      await load();
+    } finally {
+      busy = false;
+    }
+  }
+  async function hideSeries(book) {
+    busy = true;
+    try {
+      await api.put(`/series/${book.series_id}/hidden`);
+      toast(t('Ausgeblendet. Du findest die Serie in der Bibliothek unter „Ausgeblendet“.'));
       await load();
     } finally {
       busy = false;
@@ -64,10 +76,16 @@
     {/if}
     {#if data.up_next.length}
       <section class="stack">
-        <h1>{t('Als Nächstes')}</h1>
+        <div class="row spread">
+          <h1>{t('Als Nächstes')}</h1>
+          <button onclick={() => (sorting = !sorting)} aria-pressed={sorting} aria-label={sorting ? t('„Als Nächstes“ fertig bearbeitet') : t('„Als Nächstes“ bearbeiten')}>{sorting ? t('Fertig') : t('Bearbeiten')}</button>
+        </div>
         <Grid>
           {#each data.up_next as book (book.id)}
-            <Cover href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title} subtitle={book.title} fresh={book.fresh ? t('Neu') : ''} />
+            <div class="item">
+              <Cover href="#/read/{book.id}" id={book.id} version={book.version} available={book.available} title={book.series_title} subtitle={book.title} fresh={book.fresh ? t('Neu') : ''} />
+              {#if sorting}<div class="actions"><button disabled={busy} onclick={() => hideSeries(book)} aria-label={t('Serie {0} ausblenden', book.series_title)}>{t('Serie ausblenden')}</button></div>{/if}
+            </div>
           {/each}
         </Grid>
       </section>
@@ -77,7 +95,7 @@
         <h1>{t('Neu hinzugefügt')}</h1>
         <Grid>{#each data.new_series as series (series.id)}<SeriesCover {series} />{/each}</Grid>
       </section>
-    {:else}
+    {:else if data.empty}
       <section class="stack">
         <h1>{t('Noch keine Mangas')}</h1>
         {#if app.user.role === 'admin'}

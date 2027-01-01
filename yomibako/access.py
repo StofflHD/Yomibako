@@ -127,6 +127,7 @@ def reading_state(db: sqlite3.Connection, user_id: int) -> dict:
         "SELECT (SELECT count(*) FROM progress WHERE user_id = :id) AS books,"
         " (SELECT count(*) FROM bookmarks WHERE user_id = :id) AS bookmarks,"
         " (SELECT count(*) FROM favorites WHERE user_id = :id) AS favorites,"
+        " (SELECT count(*) FROM hidden_series WHERE user_id = :id) AS hidden_series,"
         " (SELECT count(*) FROM lists WHERE user_id = :id) AS lists",
         {"id": user_id},
     ).fetchone()
@@ -151,6 +152,13 @@ def take_over(db: sqlite3.Connection, guest_id: int, user_id: int) -> None:
             " started_at = min(started_at, excluded.started_at)",
             both,
         )
-        for table in ("bookmarks", "series_settings", "book_settings", "favorites", "lists"):
+        for table in (
+            "bookmarks",
+            "series_settings",
+            "book_settings",
+            "favorites",
+            "hidden_series",
+            "lists",
+        ):
             db.execute(f"UPDATE OR IGNORE {table} SET user_id = ? WHERE user_id = ?", both)
         db.execute("DELETE FROM users WHERE id = ? AND guest", (guest_id,))

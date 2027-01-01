@@ -1,12 +1,9 @@
 # Roadmap
 
-Stand: Version 0.17.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.18.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 
-- [ ] **Kleinere Bilder fürs Handy**, spart Daten unterwegs per VPN
-- [ ] **Fehlende Bände anzeigen**, etwa „Band 4 fehlt“
-- [ ] **Serien ausblenden**, auch unter „Als Nächstes“
 - [ ] **Papierkorb** für gelöschte lokale Dateien
 - [ ] **Lesefortschritt zu AniList übertragen**, standardmäßig aus
 - [ ] **OPDS und Mihon-Anbindung**, um in anderen Apps zu lesen

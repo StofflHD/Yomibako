@@ -164,6 +164,13 @@ MIGRATIONS = [
         PRIMARY KEY (list_id, book_id)
     ) WITHOUT ROWID;
     """,
+    """
+    CREATE TABLE hidden_series (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, series_id)
+    ) WITHOUT ROWID;
+    """,
 ]
 
 

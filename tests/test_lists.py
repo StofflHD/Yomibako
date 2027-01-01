@@ -92,3 +92,28 @@ def test_list_follows_the_local_copy(admin, library):
     copy.unlink()
     admin.app.state.scanner.scan_local()
     assert content(admin, number) == [one, two]
+
+
+def test_hidden_series(admin, reader):
+    number, (one, two, _) = books(reader)
+    _, (single,) = books(reader, "Einzelband")
+    titles = lambda client, query="": [  # noqa: E731
+        s["title"] for s in client.get(f"/api/series?{query}").json()
+    ]
+    reader.put(f"/api/books/{one}/read", json={"completed": True})
+    assert [b["id"] for b in reader.get("/api/home").json()["up_next"]] == [two]
+    assert reader.put(f"/api/series/{number}/hidden").status_code == 204
+    home = reader.get("/api/home").json()
+    assert home["up_next"] == [] and not home["empty"]
+    assert [s["title"] for s in home["new_series"]] == ["Einzelband"]
+    assert titles(reader) == ["Einzelband"] and titles(reader, "q=test") == []
+    assert titles(reader, "status=hidden") == ["Testserie"]
+    assert titles(admin) == ["Einzelband", "Testserie"]
+    assert reader.get(f"/api/series/{number}").json()["hidden"]
+
+    reader.put(f"/api/books/{two}/progress", json={"page": 1})
+    assert reader.get("/api/home").json()["reading"] == []
+    reader.delete(f"/api/series/{number}/hidden")
+    assert [b["id"] for b in reader.get("/api/home").json()["reading"]] == [two]
+    assert reader.put("/api/series/999/hidden").status_code == 404
+    assert single

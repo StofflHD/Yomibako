@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.18.0
+
+- Kleinere Bilder: im Reader unter „Ansicht“ je Gerät einschaltbar, gilt auch beim Offline-Speichern
+- Die Seite einer Serie zeigt Lücken, etwa „Band 4 fehlt“
+- Serien ausblenden, für sich selbst und auch direkt unter „Als Nächstes“
+- Behoben: In Leselisten sprang die Reihenfolge zurück, wenn man direkt nach dem Entfernen eines Bandes verschob
+
 ## 0.17.0
 
 - Titel, Autor, Beschreibung und Cover einer Serie im Browser bearbeiten, auch die Übersetzungen von AniList

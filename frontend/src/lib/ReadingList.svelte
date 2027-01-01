@@ -17,17 +17,18 @@
   async function move(index, by) {
     const books = [...list.books];
     books.splice(index + by, 0, ...books.splice(index, 1));
+    await apply(books, () => api.put(`/lists/${id}/books`, { ids: books.map((book) => book.id) }));
+  }
+  const remove = (book) => apply(list.books.filter((item) => item !== book), () => api.delete(`/lists/${id}/books/${book.id}`));
+  /** Sofort anzeigen. Neu geladen wird nur im Fehlerfall, sonst überholt es den nächsten Klick. */
+  async function apply(books, save) {
     list.books = books;
     try {
-      await api.put(`/lists/${id}/books`, { ids: books.map((book) => book.id) });
+      await save();
     } catch (e) {
       await load();
       throw e;
     }
-  }
-  async function remove(book) {
-    await api.delete(`/lists/${id}/books/${book.id}`);
-    await load();
   }
   async function rename() {
     const name = prompt(t('Name der Liste'), list.name);
