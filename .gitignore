@@ -17,3 +17,4 @@ node_modules/
 *.cbr
 *.rar
 !/tests/data/**/*.rar
+/konverter/target/

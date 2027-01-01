@@ -99,6 +99,29 @@ def test_rename_keeps_identity(library, db):
     assert (row["path"], row["title"]) == ("Neuer Name", "Neuer Name")
 
 
+def test_converted_to_cbz_keeps_identity(config, db):
+    folder = config.media_dir / "Serie"
+    for name in ("1.cbr", "2.part1.rar", "3.cb7", "3.cbr"):  # am Inhalt erkannt: eigentlich ZIP
+        make_cbz(folder / name)
+    make_cbz(config.media_dir / "Lose.cbr")
+    scan(db, config.media_dir)
+    before = {r["path"]: r["id"] for r in db.execute("SELECT id, path FROM books")}
+    series = {r["path"]: r["id"] for r in db.execute("SELECT id, path FROM series")}
+    for path in folder.iterdir():
+        path.unlink()
+    (config.media_dir / "Lose.cbr").unlink()
+    for name in ("Serie/1", "Serie/2", "Serie/3", "Lose"):
+        make_cbz(config.media_dir / f"{name}.cbz", pages=4)
+    scan(db, config.media_dir)
+    after = {r["path"]: r["id"] for r in db.execute("SELECT id, path FROM books WHERE NOT missing")}
+    assert after["Serie/1.cbz"] == before["Serie/1.cbr"]
+    assert after["Serie/2.cbz"] == before["Serie/2.part1.rar"]
+    assert after["Lose.cbz"] == before["Lose.cbr"]
+    assert after["Serie/3.cbz"] not in before.values()  # CB7 oder CBR? Nicht eindeutig.
+    row = db.execute("SELECT id FROM series WHERE path = 'Serie'").fetchone()
+    assert row["id"] == series["Serie"]
+
+
 def test_empty_mount_does_not_wipe_library(library, db):
     shutil.rmtree(library.media_dir)
     with pytest.raises(RuntimeError):

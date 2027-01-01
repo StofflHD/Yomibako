@@ -1,0 +1,254 @@
+//! Ganze Bücher, mit den RAR-Beispielen von Yomibako.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use konverter::archive::{self, Entry, Kind, Writer};
+use konverter::job::{self, Options, Outcome};
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("konverter-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn names(&self) -> Vec<String> {
+        let entries = fs::read_dir(&self.0).unwrap();
+        let mut names: Vec<_> =
+            entries.map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    fn example(&self, source: &str, name: &str) -> PathBuf {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/data").join(source);
+        let target = self.0.join(name);
+        fs::copy(data, &target).unwrap();
+        target
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn content(path: &Path) -> Files {
+    let kind = archive::detect(path).unwrap().unwrap();
+    let mut files = Files::new();
+    archive::read(path, kind, &mut |entry| {
+        files.insert(entry.name, entry.data);
+        Ok(())
+    })
+    .unwrap();
+    files
+}
+
+fn run(input: &Path, options: &Options) -> Vec<Result<Outcome, String>> {
+    job::collect(&[input.into()], options)
+        .iter()
+        .map(|item| job::process(item, options, &AtomicBool::new(false), &|_, _| ()))
+        .collect()
+}
+
+fn png(seed: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 90, 120);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_compression(png::Compression::Fastest);
+    let pixels: Vec<u8> = (0..90 * 120 * 3).map(|i| ((i * seed / 70) ^ (i / 99)) as u8).collect();
+    encoder.write_header().unwrap().write_image_data(&pixels).unwrap();
+    out
+}
+
+fn book(path: &Path, files: &[(&str, Vec<u8>)], comment: &[u8]) {
+    let mut writer = Writer::create(path).unwrap();
+    for (name, data) in files {
+        let entry = Entry { name: name.to_string(), data: data.clone(), modified: None };
+        writer.add(&entry, false).unwrap();
+    }
+    writer.finish(path, comment.to_vec()).unwrap();
+}
+
+fn done(results: &[Result<Outcome, String>]) -> bool {
+    !results.is_empty() && results.iter().all(|r| matches!(r, Ok(Outcome::Done { note: None, .. })))
+}
+
+#[test]
+fn rar_keeps_every_byte() {
+    let folder = Folder::new("rar");
+    for (source, name) in [("rar4-solid.rar", "Bänd 4.cbr"), ("rar5-solid.rar", "漫画 5.cbr")] {
+        let old = content(&folder.example(source, name));
+        assert!(old.len() >= 5 && old.contains_key("ComicInfo.xml"), "{:?}", old.keys());
+        assert!(done(&run(&folder.0.join(name), &Options::default())));
+        let new = folder.0.join(name).with_extension("cbz");
+        assert_eq!(archive::detect(&new).unwrap(), Some(Kind::Zip));
+        assert_eq!(content(&new), old);
+    }
+    assert_eq!(
+        folder.names(),
+        ["Bänd 4.cbr.original", "Bänd 4.cbz", "漫画 5.cbr.original", "漫画 5.cbz"]
+    );
+}
+
+#[test]
+fn split_rar() {
+    for (parts, first) in [
+        (&["v4.part1.rar", "v4.part2.rar", "v4.part3.rar"][..], "v4.part1.rar"),
+        (&["v5.part1.rar", "v5.part2.rar", "v5.part3.rar"][..], "v5.part1.rar"),
+        (&["alt.rar", "alt.r00", "alt.r01"][..], "alt.rar"),
+    ] {
+        let folder = Folder::new(first);
+        for part in parts {
+            folder.example(&format!("teile/{part}"), part);
+        }
+        let old = content(&folder.0.join(first));
+        let options = Options { delete: true, ..Default::default() };
+        assert!(done(&run(&folder.0, &options)));
+        let name = format!("{}.cbz", first.split('.').next().unwrap());
+        assert_eq!(folder.names(), std::slice::from_ref(&name));
+        assert_eq!(content(&folder.0.join(name)), old);
+
+        // Fehlt ein Teil, bleibt alles, wie es ist.
+        let folder = Folder::new(&format!("{first}-luecke"));
+        for part in [parts[0], parts[2]] {
+            folder.example(&format!("teile/{part}"), part);
+        }
+        let before = folder.names();
+        let result = run(&folder.0, &options);
+        assert!(matches!(&result[..], [Err(e)] if e.contains("fehlen Teile")), "{result:?}");
+        assert_eq!(folder.names(), before);
+    }
+}
+
+#[test]
+fn seven_zip() {
+    let folder = Folder::new("7z");
+    let pages = folder.0.join("seiten");
+    fs::create_dir(&pages).unwrap();
+    fs::write(pages.join("1.png"), png(3)).unwrap();
+    fs::write(pages.join("2.png"), png(5)).unwrap();
+    fs::write(pages.join("leer.txt"), "").unwrap();
+    sevenz_rust2::compress_to_path(&pages, folder.0.join("a.cb7")).unwrap();
+    fs::remove_dir_all(&pages).unwrap();
+    assert!(done(&run(&folder.0, &Options::default())));
+    let new = content(&folder.0.join("a.cbz"));
+    let names: Vec<_> = new.keys().map(String::as_str).collect();
+    assert_eq!(names, ["1.png", "2.png", "leer.txt"]);
+    assert_eq!((&new["1.png"], &new["2.png"]), (&png(3), &png(5)));
+}
+
+#[test]
+fn password_and_damage_change_nothing() {
+    let folder = Folder::new("kaputt");
+    folder.example("rar4-passwort.rar", "a.cbr");
+    folder.example("rar5-passwort.rar", "b.cbr");
+    let whole = fs::read(folder.example("rar5-solid.rar", "c.cbr")).unwrap();
+    fs::write(folder.0.join("c.cbr"), &whole[..whole.len() / 2]).unwrap();
+    fs::write(folder.0.join("d.cbr"), "kein Archiv").unwrap();
+    let options = Options { compress: true, webp: true, delete: true, target: None };
+    let errors: Vec<_> = run(&folder.0, &options).into_iter().map(|r| r.unwrap_err()).collect();
+    assert!(errors[0].contains("Passwort") && errors[1].contains("Passwort"), "{errors:?}");
+    assert!(errors[2].contains("beschädigt") && errors[3].contains("kein"), "{errors:?}");
+    assert_eq!(folder.names(), ["a.cbr", "b.cbr", "c.cbr", "d.cbr"]);
+}
+
+#[test]
+fn compress_in_place() {
+    let folder = Folder::new("kleiner");
+    let path = folder.0.join("a.cbz");
+    let info = b"<ComicInfo/>".to_vec();
+    let files = [("1.png", png(3)), ("x/2.PNG", png(5)), ("ComicInfo.xml", info.clone())];
+    book(&path, &files, b"Kommentar");
+    let size = fs::metadata(&path).unwrap().len();
+
+    assert!(run(&folder.0, &Options::default()).is_empty(), "CBZ nur auf Wunsch anfassen");
+    let options = Options { compress: true, ..Default::default() };
+    assert!(done(&run(&folder.0, &options)));
+    assert_eq!(folder.names(), ["a.cbz", "a.cbz.original"]);
+    assert!(fs::metadata(&path).unwrap().len() < size);
+    let new = content(&path);
+    assert_eq!(new["ComicInfo.xml"], info);
+    assert!(new["1.png"].len() < png(3).len() && new.contains_key("x/2.PNG"));
+    assert_eq!(archive::read(&path, Kind::Zip, &mut |_| Ok(())).unwrap(), b"Kommentar");
+
+    // Ein zweiter Lauf findet nichts mehr und legt nichts Neues an.
+    let again = run(&folder.0, &options);
+    assert!(matches!(&again[..], [Ok(Outcome::Skipped(_))]), "{again:?}");
+    assert_eq!(folder.names(), ["a.cbz", "a.cbz.original"]);
+}
+
+#[test]
+fn webp_never_changes_page_order() {
+    let folder = Folder::new("webp");
+    let path = folder.0.join("a.cbz");
+    book(&path, &[("1.png", png(3)), ("2.png", png(5)), ("2.webp", b"andere Seite".to_vec())], b"");
+    let options = Options { compress: true, webp: true, delete: true, target: None };
+    assert!(done(&run(&path, &options)));
+    let new = content(&path);
+    let names: Vec<_> = new.keys().map(String::as_str).collect();
+    assert_eq!(names, ["1.webp", "2.png", "2.webp"]);
+    assert_eq!(new["2.webp"], b"andere Seite");
+    assert_eq!(folder.names(), ["a.cbz"]);
+}
+
+#[test]
+fn other_folder_leaves_originals_alone() {
+    let (folder, target) = (Folder::new("quelle"), Folder::new("ziel"));
+    fs::create_dir(folder.0.join("Serie")).unwrap();
+    folder.example("rar4-solid.rar", "Serie/1.cbr");
+    book(&folder.0.join("Serie/2.cbz"), &[("1.jpg", b"winzig".to_vec())], b"");
+    let options = Options {
+        compress: true,
+        delete: true,
+        target: Some(target.0.clone()),
+        ..Default::default()
+    };
+    assert!(done(&run(&folder.0, &options)));
+    let output = target.0.join(folder.0.file_name().unwrap()).join("Serie");
+    assert!(output.join("1.cbz").exists() && output.join("2.cbz").exists());
+    assert!(folder.0.join("Serie/1.cbr").exists() && folder.0.join("Serie/2.cbz").exists());
+    // Vorhandenes wird nicht überschrieben.
+    let again = run(&folder.0, &options);
+    assert!(again.iter().all(|r| matches!(r, Ok(Outcome::Skipped(_)))), "{again:?}");
+}
+
+#[test]
+fn wrong_extensions_and_other_archives() {
+    let folder = Folder::new("endungen");
+    folder.example("rar5-solid.rar", "a.cbz");
+    book(&folder.0.join("b.cbr"), &[("1.png", png(3))], b"");
+    book(
+        &folder.0.join("programm.zip"),
+        &[("icon.png", png(3)), ("a.dll", vec![1]), ("b.dll", vec![2])],
+        b"",
+    );
+    let results = run(&folder.0, &Options::default());
+    assert!(matches!(&results[2], Ok(Outcome::Skipped(_))) && done(&results[..2]), "{results:?}");
+    assert_eq!(
+        folder.names(),
+        ["a.cbz", "a.cbz.original", "b.cbr.original", "b.cbz", "programm.zip"]
+    );
+    assert_eq!(archive::detect(&folder.0.join("a.cbz")).unwrap(), Some(Kind::Zip));
+}
+
+#[test]
+fn cancel_leaves_no_traces() {
+    let folder = Folder::new("abbruch");
+    folder.example("rar5-solid.rar", "a.cbr");
+    let options = Options { delete: true, ..Default::default() };
+    let item = &job::collect(std::slice::from_ref(&folder.0), &options)[0];
+    let cancel = AtomicBool::new(false);
+    let stop = |done, _| cancel.store(done >= 2, std::sync::atomic::Ordering::Relaxed);
+    assert!(job::process(item, &options, &cancel, &stop).is_err());
+    assert_eq!(folder.names(), ["a.cbr"]);
+}

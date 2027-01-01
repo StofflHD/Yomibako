@@ -39,6 +39,7 @@ from .probe import Probe
 from .shelves import LOCAL, arrange
 
 log = logging.getLogger("yomibako.scanner")
+CONVERTIBLE = {".cbr", ".rar", ".cb7", ".7z", ".zip"}
 
 
 @dataclass(frozen=True)
@@ -296,11 +297,31 @@ def match_renames(new: list[Found], gone: dict[str, sqlite3.Row]) -> dict[str, s
     for row in gone.values():
         by_print[stamp(row["kind"], row["size"], row["mtime"])].append(row)
     counts = Counter(f.fingerprint for f in new)
-    return {
+    matches = {
         f.path: by_print[f.fingerprint][0]
         for f in new
         if counts[f.fingerprint] == 1 and len(by_print.get(f.fingerprint, [])) == 1
     }
+    # In CBZ umgewandelt, etwa mit dem Konverter: gleicher Ordner, gleicher Name, andere Endung
+    taken = {row["path"] for row in matches.values()}
+    by_name = defaultdict(list)
+    for path, row in gone.items():
+        if path not in taken and PurePosixPath(path).suffix.lower() in CONVERTIBLE:
+            by_name[without_suffix(path)].append(row)
+    for f in new:
+        if f.path not in matches and f.path.lower().endswith(".cbz"):
+            rows = by_name.get(f.path[: -len(".cbz")], [])
+            if len(rows) == 1:
+                matches[f.path] = rows[0]
+    return matches
+
+
+def without_suffix(path: str) -> str:
+    """„Serie/Band 1.part1.rar“ → „Serie/Band 1“"""
+    name = PurePosixPath(path).name
+    part = rar.PART.fullmatch(name)
+    stem = part[1] if part else PurePosixPath(name).stem
+    return path[: -len(name)] + stem
 
 
 def inspect(path: Path, kind: str) -> dict:

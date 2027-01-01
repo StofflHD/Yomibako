@@ -1,0 +1,8 @@
+# Alles in die EXE packen: Sie läuft dann ohne weitere Laufzeitbibliotheken.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# „long“ hat unter Windows nur 32 Bit. Die JPEG-Bibliothek zählt damit mit MinGW falsch,
+# ohne diese Ersetzung bliebe jedes JPEG so groß, wie es war.
+[env]
+CFLAGS_x86_64_pc_windows_gnu = "-D__builtin_ctzl=__builtin_ctzll"

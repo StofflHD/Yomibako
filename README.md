@@ -158,6 +158,10 @@ Die Seiten sieht sich Yomibako einmal nach dem Einlesen im Hintergrund an. Bei C
 
 Als Admin auf der Seite einer Serie auf **Bearbeiten** tippen. Eigene Angaben gehen denen von AniList und aus `ComicInfo.xml` vor und bleiben bei jedem Scan erhalten. Ein geleertes Feld stellt die automatische Angabe wieder her. Bearbeitet wird die Beschreibung in der Sprache, in der du Yomibako gerade nutzt. Die Dateien selbst ändert Yomibako nicht.
 
+### CBR und CB7 in CBZ umwandeln
+
+CBZ öffnet Yomibako sofort, CBR und CB7 muss es erst entpacken. Der [Yomibako Konverter](konverter/README.md) für Windows wandelt ganze Ordner verlustfrei um und macht auf Wunsch auch vorhandene CBZ kleiner. Lesestände bleiben erhalten, solange Ordner und Dateiname gleich bleiben und das Original dabei verschwindet oder umbenannt wird.
+
 ### Doppelte Dateien
 
 **Verwaltung → Doppelte Dateien** vergleicht auf Knopfdruck gleich große Dateien auf dem NAS an 16 Stellen und zeigt außerdem Bände, die in einer Serie mehrfach vorkommen. Gelöscht wird nichts, das machst du selbst auf dem NAS.
