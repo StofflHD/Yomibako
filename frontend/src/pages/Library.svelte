@@ -2,8 +2,7 @@
   import { t } from '../lib/i18n.svelte.js';
   import { untrack } from 'svelte';
   import { api } from '../lib/api.js';
-  import Grid from '../lib/Grid.svelte';
-  import SeriesCover from '../lib/SeriesCover.svelte';
+  import Kinds from '../lib/Kinds.svelte';
   import { app } from '../lib/state.svelte.js';
 
   // Suche und Filter stehen in der Adresse, damit „Zurück“ sie wiederherstellt.
@@ -45,7 +44,7 @@
     </select>
   </div>
   {#if series?.length}
-    <Grid>{#each series as item (item.id)}<SeriesCover series={item} />{/each}</Grid>
+    <Kinds mangas={series.filter((s) => !s.comic)} comics={series.filter((s) => s.comic)} />
   {:else if series}
     <p class="muted">{t('Keine Serie gefunden.')}</p>
   {/if}

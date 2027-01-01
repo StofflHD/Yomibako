@@ -150,7 +150,7 @@ Mangas blättern von rechts nach links, Comics von links nach rechts. Yomibako e
 3. das Herkunftsland, wenn die Serie AniList zugeordnet ist
 4. die Seiten: Sind sie überwiegend farbig, gilt die Serie als Comic
 
-Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, in welcher Zeile eine Serie auf der Startseite unter „Neu hinzugefügt“ steht; was AniList kennt, zählt dort immer als Manga.
+Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, ob eine Serie auf der Startseite und in der Bibliothek bei den Mangas oder den Comics steht. Ohne einen solchen Ordner zählt dort alles als Manga, was AniList zugeordnet ist.
 
 Die Seiten sieht sich Yomibako einmal nach dem Einlesen im Hintergrund an. Bei Comics in Schwarz-Weiß und farbigen Mangas liegt er falsch. Dann hilft der Ordnername, oder der Admin legt die Leserichtung auf der Seite der Serie unter **Bearbeiten** für alle fest. Jeder kann sie außerdem im Reader unter **Ansicht** für sich ändern.
 

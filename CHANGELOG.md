@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.30.0
+
+- Auch die Bibliothek zeigt Mangas und Comics getrennt untereinander, mit Suche, Filter und Sortierung für beide.
+
 ## 0.29.0
 
 - Server-Einstellungen in der Verwaltung: Alle Werte aus `/etc/yomibako.env` anzeigen und im Browser ändern. Yomibako startet dabei selbst neu. Nur der Datenordner bleibt der `.env` vorbehalten.

@@ -386,9 +386,15 @@ def list_series(
             "length": len(LOCAL),
         },
     )
+    comics = direction.comics(db)
     result = []
     for row in rows:
-        item = {**dict(row), "version": version(row), "available": online or bool(row["has_local"])}
+        item = {
+            **dict(row),
+            "version": version(row),
+            "available": online or bool(row["has_local"]),
+            "comic": row["id"] in comics,
+        }
         del item["mtime"], item["size"], item["has_local"], item["concealed"]
         result.append(item)
     return result
@@ -398,10 +404,9 @@ NEWEST = 7
 
 
 def newest(user: dict, db: sqlite3.Connection, online: bool) -> dict[str, list[dict]]:
-    comics = direction.comics(db)
     found = {"new_mangas": [], "new_comics": []}
     for series in list_series(user, db, online, sort="new"):
-        found["new_comics" if series["id"] in comics else "new_mangas"].append(series)
+        found["new_comics" if series["comic"] else "new_mangas"].append(series)
     return {key: entries[:NEWEST] for key, entries in found.items()}
 
 
