@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 from yomibako import anilist, direction
 from yomibako import db as database
+from yomibako.scanner import ScanWorker
 
 
 def draw(colors, seed=0, tint=None, fmt="JPEG"):
@@ -138,3 +139,43 @@ def test_old_settings_become_automatic(tmp_path, monkeypatch):
     rows = db.execute("SELECT direction FROM series_settings ORDER BY series_id").fetchall()
     db.close()
     assert [r[0] for r in rows] == ["auto", "ltr", "auto"]
+
+
+def names(client, kind):
+    return [e["title"] for e in client.get("/api/home").json()[f"new_{kind}"]]
+
+
+def test_home_splits_mangas_and_comics(admin, library, db):
+    for n in range(1, 10):
+        book(library.upload_dir / "Comic's" / f"Held {n}.cbz", "g")
+    book(library.upload_dir / "Manga's" / "Einzeln.cbz", "c" * 20)
+    book(library.upload_dir / "Manga’s" / "Serie" / "1.cbz", "c" * 20)
+    worker = admin.app.state.scanner
+    worker.scan_local()
+    book(library.upload_dir / "Bunt" / "1.cbz", "c" * 20)
+    book(library.upload_dir / "Grau" / "1.cbz", "g" * 20)
+    worker.scan_local()
+    worker.judge_series()
+    comics, mangas = names(admin, "comics"), names(admin, "mangas")
+    assert len(comics) == 7
+    assert comics == ["Bunt", *(f"Held {n}" for n in range(9, 3, -1))]
+    assert set(mangas) == {"Einzeln", "Serie", "Grau", "Testserie", "Einzelband"}
+    # Lose Bücher führen direkt zum Buch, Serien zur Serie.
+    home = admin.get("/api/home").json()
+    assert {e["title"]: "series_id" in e for e in home["new_mangas"]}["Einzeln"]
+    assert not any("series_id" in e for e in home["new_comics"] if e["title"] == "Bunt")
+    # Von AniList zugeordnet: auch farbig und aus Korea ein Manga
+    (series_id,) = db.execute("SELECT id FROM series WHERE title = 'Bunt'").fetchone()
+    found = {"id": 7, "title": {"english": "Bunt"}, "countryOfOrigin": "KR"}
+    anilist.store(db, series_id, anilist.convert(found), cover=False)
+    assert "Bunt" in names(admin, "mangas")
+
+
+def test_judges_each_series_once(library, monkeypatch):
+    worker = ScanWorker(library)
+    asked = []
+    monkeypatch.setattr(direction, "look", lambda book, _: asked.append(book.path.name))
+    worker.judge_series()
+    assert sorted(asked) == ["Band 1.cbz", "Einzelband.cbz"]
+    worker.judge_series()
+    assert len(asked) == 2

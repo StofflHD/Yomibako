@@ -388,6 +388,32 @@ def list_series(
     return result
 
 
+NEWEST = 7
+
+
+def newest(user: dict, db: sqlite3.Connection, online: bool) -> dict[str, list[dict]]:
+    """Die neuesten Serien. Lose Bücher aus einem Ordner „Comics“ zählen einzeln."""
+    found = {"new_mangas": [], "new_comics": []}
+    comics = direction.comics(db)
+    paths = {r["id"]: r["path"] for r in db.execute("SELECT id, path FROM series")}
+    for series in list_series(user, db, online, sort="new"):
+        entries = [series]
+        if direction.is_collection(paths[series["id"]]):
+            entries = query_books(
+                db,
+                user,
+                online,
+                "b.shelf_id = :series AND b.hidden_by IS NULL AND b.error IS NULL"
+                f" ORDER BY b.added_at DESC, b.position LIMIT {NEWEST}",
+                series=series["id"],
+            )
+        found["new_comics" if series["id"] in comics else "new_mangas"] += entries
+    return {
+        key: sorted(entries, key=lambda e: e["added_at"], reverse=True)[:NEWEST]
+        for key, entries in found.items()
+    }
+
+
 @api.get("/home")
 def home(user: Viewer, db: Db, online: Online):
     reading = query_books(
@@ -425,7 +451,7 @@ def home(user: Viewer, db: Db, online: Online):
     return {
         "reading": reading,
         "up_next": up_next,
-        "new_series": list_series(user, db, online, sort="new")[:20],
+        **newest(user, db, online),
         # Nicht dasselbe wie „keine neuen Serien“: Es können alle ausgeblendet sein.
         "empty": not db.execute(
             f"SELECT 1 FROM books b WHERE {VISIBLE} AND {allowed(user)} LIMIT 1"

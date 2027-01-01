@@ -90,10 +90,25 @@
         </Grid>
       </section>
     {/if}
-    {#if data.new_series.length}
+    {#if data.new_mangas.length || data.new_comics.length}
       <section class="stack">
         <h1>{t('Neu hinzugefügt')}</h1>
-        <Grid>{#each data.new_series as series (series.id)}<SeriesCover {series} />{/each}</Grid>
+        <div class="columns">
+          {#each [[t('Mangas'), data.new_mangas], [t('Comics'), data.new_comics]] as [name, entries] (name)}
+            {#if entries.length}
+              <section class="stack" aria-label={name}>
+                <h2>{name}</h2>
+                <Grid>
+                  {#each entries as entry (`${entry.series_id ? 'b' : 's'}${entry.id}`)}
+                    {#if entry.series_id}
+                      <Cover href="#/read/{entry.id}" id={entry.id} version={entry.version} available={entry.available} title={entry.title} done={entry.completed} />
+                    {:else}<SeriesCover series={entry} />{/if}
+                  {/each}
+                </Grid>
+              </section>
+            {/if}
+          {/each}
+        </div>
       </section>
     {:else if data.empty}
       <section class="stack">
@@ -112,6 +127,9 @@
 <style>
   .sections { gap: 48px; }
   .item { min-width: 0; }
+  .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 48px; }
+  .columns section { align-content: start; }
+  @media (max-width: 800px) { .columns { grid-auto-flow: row; gap: 36px; } }
   .actions { display: grid; gap: 6px; margin-top: 10px; }
   .actions button { padding: 0 6px; font-size: 0.9rem; }
 </style>

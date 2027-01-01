@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from . import db as database
-from . import edits, rar
+from . import direction, edits, rar
 from .access import follow_renames
 from .archive import (
     ARCHIVE_TYPES,
@@ -358,13 +358,16 @@ class ScanWorker:
         self._media_root = None
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
+        self._judge = threading.Event()
 
     def start(self) -> None:
         self._wake.set()  # erster Scan direkt beim Start
         self._thread.start()
+        threading.Thread(target=self._judge_run, name="comics", daemon=True).start()
 
     def stop(self) -> None:
         self._stop.set()
+        self._judge.set()
         self._wake.set()
         self._thread.join(timeout=5)
 
@@ -388,6 +391,61 @@ class ScanWorker:
                 return scan(db, self.config.upload_dir, retry_broken, local=True)
             finally:
                 db.close()
+                self._judge.set()
+
+    def judge_series(self) -> None:
+        """Sieht sich neue Serien an, bei denen sonst nichts Manga oder Comic verrät."""
+        db = database.connect(self.config.db_path)
+        try:
+            waiting = [
+                row
+                for row in db.execute("SELECT id, path FROM series WHERE look IS NULL").fetchall()
+                if not direction.known(db, row["id"])
+            ]
+        finally:
+            db.close()
+        for series in waiting:
+            if self._stop.is_set():
+                return
+            db = database.connect(self.config.db_path)
+            try:
+                # Am liebsten ein Buch mit genug Seiten für ein Urteil
+                book = db.execute(
+                    "SELECT path, kind, pages FROM books WHERE shelf_id = ? AND NOT missing"
+                    " AND error IS NULL ORDER BY page_count < 12, position LIMIT 1",
+                    (series["id"],),
+                ).fetchone()
+            finally:
+                db.close()
+            if not book or not (is_local(book["path"]) or self.probe.online()):
+                continue
+            try:
+                with Book(real_path(self.config, book["path"]), book["kind"]) as archive:
+                    found = direction.look(archive, json.loads(book["pages"]))
+            except (BookError, OSError):
+                continue
+            with self.local_lock:
+                db = database.connect(self.config.db_path)
+                try:
+                    with db:  # leer: angesehen, aber unklar
+                        db.execute(
+                            "UPDATE series SET look = ? WHERE id = ? AND path = ?",
+                            (found or "", series["id"], series["path"]),
+                        )
+                finally:
+                    db.close()
+
+    def _judge_run(self) -> None:
+        """Eigener Thread, damit Scans und Uploads nicht darauf warten."""
+        while True:
+            self._judge.wait()
+            self._judge.clear()
+            if self._stop.is_set():
+                return
+            try:
+                self.judge_series()
+            except Exception:
+                log.exception("Manga oder Comic ließ sich nicht erkennen")
 
     def _scan_media(self, retry_broken: bool) -> dict:
         """Scannt das NAS in einem eigenen Thread und gibt auf, wenn es hängt."""
@@ -421,6 +479,7 @@ class ScanWorker:
             try:
                 self._media_result = scan(db, root, retry_broken)
                 self.probe.forget()
+                self._judge.set()
             except Exception as exc:
                 self._media_result = exc
             finally:

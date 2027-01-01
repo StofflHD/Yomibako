@@ -1,4 +1,4 @@
-"""Erkennt, ob eine Serie wie ein Manga oder wie ein Comic gelesen wird.
+"""Unterscheidet Mangas und Comics, für Leserichtung und Startseite.
 
 Das Verlässlichste zuerst: von Hand gewählt, ComicInfo.xml, Name des Ordners,
 Herkunft laut AniList. Hilft nichts davon, entscheidet die Farbe der Seiten:
@@ -7,6 +7,7 @@ Comics sind meist durchgehend farbig, Mangas bis auf wenige Seiten schwarz-weiß
 
 import io
 import json
+import re
 import sqlite3
 from pathlib import PurePosixPath
 
@@ -20,6 +21,33 @@ SAMPLES = 8
 COLORFUL = 6  # mittlere Abweichung vom Grauton, auf der Skala bis 128
 
 
+def by_folder(name: str) -> str | None:
+    """Auch „Comic's“ und „Manga’s“ zählen."""
+    return FOLDERS.get(re.sub("['’`´]", "", name).casefold())
+
+
+def from_path(path: str) -> str | None:
+    return next(filter(None, map(by_folder, reversed(PurePosixPath(path).parts))), None)
+
+
+def is_collection(path: str) -> bool:
+    """Ein Ordner wie „Comics“, in dem Bücher lose liegen, ist keine Serie."""
+    return bool(by_folder(PurePosixPath(path).name))
+
+
+def comics(db: sqlite3.Connection) -> set[int]:
+    """Serien, die als Comic gelten. Was AniList kennt, ist auch aus Korea ein Manga."""
+    return {
+        r["id"]
+        for r in db.execute(
+            "SELECT s.id, s.path, coalesce(e.direction, s.direction, s.look) AS reading,"
+            " m.anilist_id FROM series s LEFT JOIN edits e ON e.series_id = s.id"
+            " LEFT JOIN metadata m ON m.series_id = s.id"
+        )
+        if (from_path(r["path"]) or ("rtl" if r["anilist_id"] else r["reading"])) == "ltr"
+    }
+
+
 def known(db: sqlite3.Connection, series_id: int) -> str | None:
     """Leserichtung ohne Blick auf die Seiten; None, wenn nichts darauf hinweist."""
     row = db.execute(
@@ -28,10 +56,8 @@ def known(db: sqlite3.Connection, series_id: int) -> str | None:
         " WHERE s.id = ?",
         (series_id,),
     ).fetchone()
-    parts = reversed(PurePosixPath(row["path"]).parts)
-    folder = next((FOLDERS[p.casefold()] for p in parts if p.casefold() in FOLDERS), None)
     country = json.loads(row["info"] or "{}").get("country")
-    return row["own"] or row["direction"] or folder or COUNTRIES.get(country)
+    return row["own"] or row["direction"] or from_path(row["path"]) or COUNTRIES.get(country)
 
 
 def look(book: Book, pages: list[str]) -> str | None:

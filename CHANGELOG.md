@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.26.0
+
+- Die Startseite zeigt unter „Neu hinzugefügt“ die sieben neuesten Mangas und die sieben neuesten Comics in zwei Spalten. Lose Bücher in Ordnern wie `Comics` oder `Manga` erscheinen dort einzeln.
+- Ob eine Serie ein Comic ist, erkennt Yomibako schon kurz nach dem Einlesen statt erst beim Öffnen.
+- Auch Ordner namens `Comic's` und `Manga's` werden erkannt.
+
 ## 0.25.0
 
 - Comics: Yomibako erkennt beim ersten Öffnen, ob eine Serie ein Comic ist, und blättert dann von links nach rechts. Die Leserichtung lässt sich je Serie unter „Bearbeiten“ festlegen.

@@ -105,7 +105,7 @@ def test_hidden_series(admin, reader):
     assert reader.put(f"/api/series/{number}/hidden").status_code == 204
     home = reader.get("/api/home").json()
     assert home["up_next"] == [] and not home["empty"]
-    assert [s["title"] for s in home["new_series"]] == ["Einzelband"]
+    assert [s["title"] for s in home["new_mangas"]] == ["Einzelband"]
     assert titles(reader) == ["Einzelband"] and titles(reader, "q=test") == []
     assert titles(reader, "status=hidden") == ["Testserie"]
     assert titles(admin) == ["Einzelband", "Testserie"]
