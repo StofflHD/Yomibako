@@ -332,7 +332,8 @@ test('Serien ausblenden', async ({ page }) => {
 
 test('Fehlende Bände', async ({ page }) => {
   await page.goto('/#/library');
-  await page.getByRole('link', { name: 'Solo' }).click();
+  await page.getByRole('link', { name: 'Bergwacht' }).click();
+  await expect(page.getByRole('heading', { name: 'Bergwacht' })).toBeVisible();
   await expect(page.getByText(/fehlt|fehlen/)).toHaveCount(0);
   await page.goto('/#/library');
   await page.getByRole('link', { name: 'Lücke' }).click();

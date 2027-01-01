@@ -15,8 +15,11 @@ mkdir -p "$dir/data/uploads/Papierkraniche"
 cp "$dir/media/Papierkraniche/Papierkraniche v01.cbz" "$dir/data/uploads/Papierkraniche/"
 mv "$dir/media/Papierkraniche/Papierkraniche v04.cbz" "$dir/data/uploads/Papierkraniche/"
 cp "$dir/media/Webtoon/Kapitel 1.cbz" "$dir/data/uploads/Solo.cbz"
-mkdir "$dir/data/uploads/Lücke"
-for n in 1 3 6; do cp "$dir/media/Webtoon/Kapitel 2.cbz" "$dir/data/uploads/Lücke/Lücke v0$n.cbz"; done
+# Serie mit Lücken; unterschiedlich lang, damit sie nicht als doppelte Dateien gelten
+mkdir "$dir/media/Lücke"
+for n in 1 3 6; do
+  { cat "$dir/media/Webtoon/Kapitel 2.cbz"; head -c "$n" /dev/zero; } > "$dir/media/Lücke/Lücke v0$n.cbz"
+done
 echo "geheim-123" | "$python" -m yomibako user-add --admin --stdin chef
 "$python" scripts/fake_anilist.py $(($1 + 1)) &
 anilist=$!
