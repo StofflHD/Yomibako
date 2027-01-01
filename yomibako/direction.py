@@ -36,7 +36,7 @@ def is_collection(path: str) -> bool:
 
 
 def kind(row: sqlite3.Row) -> str | None:
-    if row["anilist_id"] or row["comicvine_id"]:
+    if row["anilist_id"] or row["comicvine_id"] or row["gcd_id"]:
         return "rtl" if row["anilist_id"] else "ltr"
     return row["reading"]
 
@@ -47,7 +47,8 @@ def comics(db: sqlite3.Connection) -> set[int]:
         r["id"]
         for r in db.execute(
             "SELECT s.id, s.path, coalesce(e.direction, s.direction, s.look) AS reading,"
-            " m.anilist_id, m.comicvine_id FROM series s LEFT JOIN edits e ON e.series_id = s.id"
+            " m.anilist_id, m.comicvine_id, m.gcd_id FROM series s"
+            " LEFT JOIN edits e ON e.series_id = s.id"
             " LEFT JOIN metadata m ON m.series_id = s.id"
         )
         if (from_path(r["path"]) or kind(r)) == "ltr"
@@ -57,14 +58,15 @@ def comics(db: sqlite3.Connection) -> set[int]:
 def known(db: sqlite3.Connection, series_id: int) -> str | None:
     """Leserichtung ohne Blick auf die Seiten; None, wenn nichts darauf hinweist."""
     row = db.execute(
-        "SELECT s.path, s.direction, e.direction AS own, m.info, m.comicvine_id FROM series s"
+        "SELECT s.path, s.direction, e.direction AS own, m.info,"
+        " m.comicvine_id, m.gcd_id FROM series s"
         " LEFT JOIN edits e ON e.series_id = s.id LEFT JOIN metadata m ON m.series_id = s.id"
         " WHERE s.id = ?",
         (series_id,),
     ).fetchone()
     country = json.loads(row["info"] or "{}").get("country")
     told = row["own"] or row["direction"] or from_path(row["path"]) or COUNTRIES.get(country)
-    return told or ("ltr" if row["comicvine_id"] else None)
+    return told or ("ltr" if row["comicvine_id"] or row["gcd_id"] else None)
 
 
 def look(book: Book, pages: list[str]) -> str | None:

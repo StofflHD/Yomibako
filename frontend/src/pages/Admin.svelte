@@ -4,7 +4,7 @@
   import { api } from '../lib/api.js';
   import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
-  import ComicVine from '../lib/ComicVine.svelte';
+  import ComicSources from '../lib/ComicSources.svelte';
   import Duplicates from '../lib/Duplicates.svelte';
   import Nas from '../lib/Nas.svelte';
   import Metadata from '../lib/Metadata.svelte';
@@ -158,7 +158,7 @@
 
   <Metadata />
 
-  <ComicVine />
+  <ComicSources />
 
   <Duplicates />
 

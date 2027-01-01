@@ -160,13 +160,13 @@
   "Dateien auf dem NAS ändert Yomibako nicht.": "Yomibako does not change files on the NAS.",
   "Angaben lassen sich nur in CBZ-Dateien schreiben.": "Details can only be written to CBZ files.",
   "Zum Umbenennen fehlt der Name der Serie.": "The series name is needed for renaming.",
-  "Für Comic Vine fehlt der Schlüssel in der Verwaltung.": "The Comic Vine key is missing in the admin area.",
-  "Diese Serie liegt in einem geschützten Ordner und wird nicht bei Comic Vine gesucht.": "This series is in a protected folder and is not looked up on Comic Vine.",
-  "Das gibt es bei Comic Vine nicht.": "Comic Vine does not have this.",
-  "Comic Vine hat unverständlich geantwortet.": "Comic Vine sent an unreadable answer.",
-  "Comic Vine kennt diesen Schlüssel nicht.": "Comic Vine does not know this key.",
-  "Comic Vine bremst gerade. Versuch es in einer Stunde erneut.": "Comic Vine is limiting requests. Try again in an hour.",
-  "Comic Vine meldet einen Fehler ({0}).": "Comic Vine reports an error ({0}).",
-  "Comic Vine ist nicht erreichbar.": "Comic Vine cannot be reached.",
-  "Die Antwort von Comic Vine ist zu groß.": "The answer from Comic Vine is too large."
+  "Diese Quelle ist in der Verwaltung nicht eingeschaltet.": "This source is not turned on in the admin area.",
+  "Diese Serie liegt in einem geschützten Ordner und wird nirgends gesucht.": "This series is in a protected folder and is not looked up anywhere.",
+  "{0} hat unverständlich geantwortet.": "{0} sent an unreadable answer.",
+  "{0} ist nicht erreichbar.": "{0} cannot be reached.",
+  "{0} lehnt den Zugang ab.": "{0} rejects the access.",
+  "Die Antwort ist zu groß: {0}": "The answer is too large: {0}",
+  "Die erlaubten Abfragen sind aufgebraucht, versuch es später erneut: {0}": "The allowed requests are used up, try again later: {0}",
+  "Nicht gefunden: {0}": "Not found: {0}",
+  "Die Abfrage ist fehlgeschlagen: {0}": "The request failed: {0}"
 }

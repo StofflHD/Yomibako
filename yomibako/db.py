@@ -189,6 +189,8 @@ MIGRATIONS = [
     -- Zuordnung zu Comic Vine; 0 heißt „keiner passt“
     ALTER TABLE metadata ADD COLUMN comicvine_id INTEGER;
     """,
+    # Zuordnung zur Grand Comics Database
+    "ALTER TABLE metadata ADD COLUMN gcd_id INTEGER;",
 ]
 
 

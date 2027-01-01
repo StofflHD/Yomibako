@@ -17,7 +17,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen. Kommt in einer angefangenen Serie ein Band dazu, ist er als „Neu“ markiert, bis du ihn öffnest, höchstens 30 Tage.
-- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList (Mangas) und Comic Vine (Comics). Alle Angaben lassen sich von Hand ändern und bei lokalen Büchern in die Datei schreiben.
+- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList (Mangas), der Grand Comics Database und Comic Vine (Comics). Alle Angaben lassen sich von Hand ändern und bei lokalen Büchern in die Datei schreiben.
 - **Favoriten und Leselisten:** Bände aus beliebigen Serien in eigener Reihenfolge lesen.
 - **Aufgeräumt:** Serien ausblenden, die dich nicht interessieren. Lücken wie „Band 4 fehlt“ stehen auf der Seite der Serie.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
@@ -153,10 +153,10 @@ Mangas blättern von rechts nach links, Comics von links nach rechts. Yomibako e
 
 1. die Angabe `Manga` in `ComicInfo.xml`
 2. ein Ordner namens `Comics` oder `Manga`, in dem die Serie liegt, etwa `/mnt/manga/Comics/Meine Serie`
-3. die Zuordnung: bei AniList das Herkunftsland, bei Comic Vine immer von links nach rechts
+3. die Zuordnung: bei AniList das Herkunftsland, bei den Quellen für Comics immer von links nach rechts
 4. die Seiten: Sind sie überwiegend farbig, gilt die Serie als Comic
 
-Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, ob eine Serie auf der Startseite und in der Bibliothek bei den Mangas oder den Comics steht. Ohne einen solchen Ordner zählt dort alles als Manga, was AniList zugeordnet ist, und als Comic, was Comic Vine zugeordnet ist.
+Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, ob eine Serie auf der Startseite und in der Bibliothek bei den Mangas oder den Comics steht. Ohne einen solchen Ordner zählt dort alles als Manga, was AniList zugeordnet ist, und als Comic, was einer Quelle für Comics zugeordnet ist.
 
 Die Seiten sieht sich Yomibako einmal nach dem Einlesen im Hintergrund an. Bei Comics in Schwarz-Weiß und farbigen Mangas liegt er falsch. Dann hilft der Ordnername, oder der Admin legt die Leserichtung auf der Seite der Serie unter **Bearbeiten** für alle fest. Jeder kann sie außerdem im Reader unter **Ansicht** für sich ändern.
 
@@ -191,15 +191,21 @@ Unter **Cover der Serien** stellst du dort für alle Serien ein, ob das Cover vo
 
 Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
 
-### Comicdaten von Comic Vine
+### Comicdaten
 
-AniList kennt fast nur Mangas. Für westliche Comics holt Yomibako die Angaben von [Comic Vine](https://comicvine.gamespot.com). Dafür brauchst du einen kostenlosen Schlüssel: bei Comic Vine ein Konto anlegen, ihn auf [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api/) abholen und unter **Verwaltung → Comicdaten von Comic Vine** eintragen.
+AniList kennt fast nur Mangas. Für Comics gibt es unter **Verwaltung → Comicdaten** zwei weitere Quellen:
 
-Danach ordnet **Comics zuordnen** die Sammlung automatisch zu. Übernommen wird nur, wo Name, Nummer und Cover passen. Den Rest ordnest du selbst zu, mit beiden Covern nebeneinander. Das geht auch auf der Seite einer Serie unter **Bearbeiten**.
+| | Grand Comics Database | Comic Vine |
+|---|---|---|
+| Stärke | Ausgaben aus vielen Ländern, auch deutsche: Asterix, Die Schlümpfe, Clever & Smart, Lustiges Taschenbuch | US-Comics mit Figuren und Beschreibungen zu jedem Heft |
+| Schwäche | Autoren und Inhalt fehlen bei deutschen Ausgaben oft | Texte nur auf Englisch |
+| Zugang | ohne Konto 30 Abfragen in der Stunde, mit kostenlosem [Konto](https://www.comics.org/accounts/register/) 2000 am Tag | kostenloser [Schlüssel](https://comicvine.gamespot.com/api/), etwa 200 Abfragen in der Stunde |
 
-Comic Vine erlaubt etwa 200 Abfragen in der Stunde, und jedes Heft braucht eine. Eine große Sammlung dauert deshalb mehrere Anläufe. Die Texte zu den einzelnen Heften sind englisch. Yomibako sucht nur, wenn du es anstößt; Serien in geschützten Ordnern sind ausgenommen. Der Container braucht Internetzugang.
+Danach ordnet **Comics zuordnen** die Sammlung automatisch zu. Übernommen wird nur, wo Name, Nummer und Cover passen. Gibt es eine Reihe in mehreren Auflagen mit demselben Cover, wählst du selbst aus, mit beiden Covern nebeneinander. Das geht auch auf der Seite einer Serie unter **Bearbeiten**.
 
-Das Vorgehen beim Zuordnen stammt von [ComicTagger](https://github.com/comictagger/comictagger).
+Jedes Heft braucht eine Abfrage. Ist das Kontingent aufgebraucht, machst du später dort weiter, wo es aufgehört hat. Yomibako sucht nur, wenn du es anstößt; Serien in geschützten Ordnern sind ausgenommen. Der Container braucht Internetzugang.
+
+Die Daten der [Grand Comics Database](https://www.comics.org/) stehen unter [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Das Vorgehen beim Zuordnen stammt von [ComicTagger](https://github.com/comictagger/comictagger).
 
 ### Server-Einstellungen
 

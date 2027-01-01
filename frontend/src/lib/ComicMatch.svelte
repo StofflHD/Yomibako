@@ -1,12 +1,16 @@
 <script>
-  // Sucht eine Reihe bei Comic Vine und legt ihre Hefte neben die eigenen Bücher.
+  // Sucht eine Comicreihe und legt ihre Hefte neben die eigenen Bücher.
   import { untrack } from 'svelte';
   import { api, coverUrl } from './api.js';
-  import { cover, fits, take } from './comicvine.js';
+  import { choice, cover, fits, issuesOf, NAMES, search, take, unmatch } from './comics.svelte.js';
   import { t } from './i18n.svelte.js';
+  import SourceChoice from './SourceChoice.svelte';
   import { translateMissing } from './translator.svelte.js';
-  let { series, matched = false, onchange } = $props();
+  let { series, sources, matched = false, onchange } = $props();
 
+  untrack(() => {
+    if (!sources.includes(choice.source)) choice.source = sources[0];
+  });
   let q = $state(untrack(() => series.title.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() || series.title));
   let results = $state(null);
   let volume = $state(null);
@@ -25,15 +29,15 @@
     }
     busy = '';
   }
-  const search = () => run(t('Sucht …'), async () => {
+  const find = () => run(t('Sucht …'), async () => {
     results = volume = null;
-    results = await api.get(`/admin/comicvine/${series.id}/search?q=${encodeURIComponent(q)}`);
+    results = await search(series.id, q);
   });
-  const open = (choice) => run(t('Lädt …'), async () => {
-    const [found, { books }] = await Promise.all([api.get(`/admin/comicvine/${series.id}/volumes/${choice.id}`), api.get(`/series/${series.id}`)]);
+  const open = (entry) => run(t('Lädt …'), async () => {
+    const [found, { books }] = await Promise.all([issuesOf(series.id, entry.id), api.get(`/series/${series.id}`)]);
     issues = found.issues;
-    rows = found.pairs.map((pair) => ({ book: books.find((b) => b.id === pair.book_id), issue: pair.issue_id, use: !!pair.issue_id, fits: undefined })).filter((r) => r.book);
-    volume = choice;
+    rows = found.pairs.map((pair) => ({ book: books.find((b) => b.id === pair.book_id), issue: pair.issue_id, done: pair.done && pair.issue_id, use: !!pair.issue_id, fits: undefined })).filter((r) => r.book);
+    volume = entry;
     for (const row of rows) compare(row);
   });
   async function compare(row) {
@@ -49,15 +53,15 @@
   }
   const chosen = $derived(rows.filter((r) => r.use && r.issue));
   const save = () => run(t('Lädt …'), async () => {
-    await take(series.id, volume.id, chosen.map((r) => ({ book_id: r.book.id, issue_id: r.issue })), (n, all) => (busy = t('{0} von {1} …', n, all)));
+    await take(series.id, volume.id, chosen.map((r) => ({ book_id: r.book.id, issue_id: r.issue, done: r.done === r.issue })), (n, all) => (busy = t('{0} von {1} …', n, all)));
     translateMissing();
     await onchange(volume.id);
   });
   const remove = () => run(t('Lädt …'), async () => {
-    await api.delete(`/admin/comicvine/${series.id}`);
+    await unmatch(series.id);
     await onchange(null);
   });
-  const name = (issue) => [t('Nr. {0}', issue.number), issue.title, issue.date.slice(0, 7)].filter(Boolean).join(', ');
+  const name = (issue) => [issue.number && t('Nr. {0}', issue.number), issue.title, issue.date.slice(0, 7)].filter(Boolean).join(', ');
   const facts = (v) => [v.publisher, v.year, v.count && t('{0} Hefte', v.count)].filter(Boolean).join(', ');
 </script>
 
@@ -79,7 +83,8 @@
               <option value={null}>{t('Keins')}</option>
               {#each issues as issue (issue.id)}<option value={issue.id}>{name(issue)}</option>{/each}
             </select>
-            {#if row.issue && row.fits === true}<p class="muted">{t('Cover passt')}</p>
+            {#if row.issue && row.done === row.issue}<p class="muted">{t('Schon übernommen')}</p>
+            {:else if row.issue && row.fits === true}<p class="muted">{t('Cover passt')}</p>
             {:else if row.issue && row.fits === false}<p class="error">{t('Cover weicht ab, bitte vergleichen')}</p>{/if}
           </div>
         </li>
@@ -88,30 +93,32 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div><button class="primary" onclick={save} disabled={!!busy || !chosen.length}>{busy || (chosen.length === 1 ? t('1 Heft übernehmen') : t('{0} Hefte übernehmen', chosen.length))}</button></div>
   {:else}
-    <form class="row" onsubmit={(event) => { event.preventDefault(); search(); }}>
-      <input type="search" bind:value={q} aria-label={t('Reihe bei Comic Vine')} required />
-      <button class="primary" disabled={!!busy}>{busy || t('Bei Comic Vine suchen')}</button>
+    <SourceChoice {sources} disabled={!!busy} onchange={() => (results = null)} />
+    <form class="row" onsubmit={(event) => { event.preventDefault(); find(); }}>
+      <input type="search" bind:value={q} aria-label={t('Comicreihe')} required />
+      <button class="primary" disabled={!!busy}>{busy || t('Reihe suchen')}</button>
     </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if results?.length}
       <ul class="list">
         {#each results as entry (entry.id)}
-          <li class="volume">
-            {#if entry.cover}<img src={cover(`v${entry.id}`)} alt="" loading="lazy" />{:else}<span></span>{/if}
+          <li class="volume" class:bare={!entry.cover}>
+            {#if entry.cover}<img src={cover(`v${entry.id}`)} alt="" loading="lazy" />{/if}
             <div>
               <strong>{entry.title}</strong>
               <p>{facts(entry)}</p>
+              {#if entry.notes}<p class="muted summary">{entry.notes}</p>{/if}
               <p class="muted summary">{entry.summary}</p>
               <div class="row">
                 <button onclick={() => open(entry)} disabled={!!busy} aria-label={t('{0} auswählen', `${entry.title} (${entry.year ?? '?'})`)}>{t('Auswählen')}</button>
-                {#if entry.url}<a href={entry.url} target="_blank" rel="noreferrer">{t('Bei Comic Vine ansehen')}</a>{/if}
+                {#if entry.url}<a href={entry.url} target="_blank" rel="noreferrer">{t('Ansehen bei {0}', NAMES[choice.source])}</a>{/if}
               </div>
             </div>
           </li>
         {/each}
       </ul>
-    {:else if results}<p>{t('Nichts gefunden. Versuch es mit dem englischen oder dem Originaltitel.')}</p>{/if}
-    {#if matched}<div><button class="quiet danger" onclick={remove} disabled={!!busy}>{t('Zuordnung zu Comic Vine entfernen')}</button></div>{/if}
+    {:else if results}<p>{t('Nichts gefunden. Versuch es mit einem anderen Titel, einer anderen Sprache oder Quelle.')}</p>{/if}
+    {#if matched}<div><button class="quiet danger" onclick={remove} disabled={!!busy}>{t('Zuordnung entfernen')}</button></div>{/if}
   {/if}
 </div>
 
@@ -119,6 +126,7 @@
   form input { flex: 1; min-width: 0; }
   li { display: grid; gap: 14px; align-items: start; }
   .volume { grid-template-columns: 84px minmax(0, 1fr); }
+  .volume.bare { grid-template-columns: minmax(0, 1fr); }
   .pair { grid-template-columns: 20px 64px 64px minmax(0, 1fr); }
   .pair input { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; }
   select { width: 100%; margin-top: 6px; }

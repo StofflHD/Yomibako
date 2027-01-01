@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 python=${PYTHON:-python3}
 dir=$(mktemp -d)
-trap 'kill "${server:-}" "${anilist:-}" "${vine:-}" "${nas:-}" "${nfs:-}" 2>/dev/null || true; wait; rm -rf "$dir"' EXIT
+trap 'kill "${server:-}" "${anilist:-}" "${vine:-}" "${gcd:-}" "${nas:-}" "${nfs:-}" 2>/dev/null || true; wait; rm -rf "$dir"' EXIT
 trap 'exit 0' TERM INT
 export YOMIBAKO_MEDIA_DIR=$dir/media YOMIBAKO_DATA_DIR=$dir/data
 export YOMIBAKO_HOST=127.0.0.1 YOMIBAKO_PORT=$1
@@ -41,6 +41,9 @@ anilist=$!
 export YOMIBAKO_ANILIST_URL=http://127.0.0.1:$(($1 + 1))
 "$python" scripts/fake_comicvine.py $(($1 + 3)) &
 vine=$!
+"$python" scripts/fake_gcd.py $(($1 + 4)) &
+gcd=$!
+export YOMIBAKO_GCD_URL=http://127.0.0.1:$(($1 + 4))
 export YOMIBAKO_COMICVINE_URL=http://127.0.0.1:$(($1 + 3))
 "$python" -m yomibako serve &
 server=$!

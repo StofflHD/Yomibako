@@ -6,13 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from yomibako import comicvine
-from yomibako.comicvine import ComicVine, ComicVineError
+from yomibako import comics
+from yomibako.comics import ComicError
+from yomibako.comicvine import ComicVine
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 from fake_comicvine import make_server, picture  # noqa: E402
 
-URL = "/api/admin/comicvine"
+ALL = "/api/admin/comics"
+URL = f"{ALL}/comicvine"
 
 
 @pytest.fixture
@@ -39,7 +41,9 @@ def client(config, server, app_client):
     comic(folder / "Nachtfalke 003.cbz", 777)  # anderes Cover
     comic(config.media_dir / "Manga" / "Blume" / "Blume 1.cbz", 5)
     client = app_client()
-    client.app.state.comicvine = ComicVine(f"http://127.0.0.1:{server.server_port}", spacing=0)
+    client.app.state.comics["comicvine"] = ComicVine(
+        f"http://127.0.0.1:{server.server_port}", spacing=0
+    )
     return client
 
 
@@ -50,20 +54,20 @@ def series(client):
 
 
 def test_key_is_checked_and_never_shown(client, server):
-    assert client.get(URL).json() == {"enabled": False, "open": []}
+    assert client.get(ALL).json() == {"sources": [], "gcd_account": False, "open": []}
     assert client.get(f"{URL}/1/search?q=x").status_code == 409
     assert server.asked == []
     answer = client.put(URL, json={"key": "falsch"})
     assert answer.status_code == 400 and "falsch" not in answer.text
     client.put(URL, json={"key": "richtig"})
     assert client.put(URL, json={"key": "falsch"}).status_code == 400
-    shown = client.get(URL)
-    assert shown.json()["enabled"] and "richtig" not in shown.text
+    shown = client.get(ALL)
+    assert shown.json()["sources"] == ["comicvine"] and "richtig" not in shown.text
     # Nur Comics, und die stehen dann nicht mehr bei AniList an.
     assert [s["title"] for s in shown.json()["open"]] == ["Nachtfalke"]
     assert [s["title"] for s in client.get("/api/admin/metadata").json()["open"]] == ["Blume"]
     client.put(URL, json={"key": ""})
-    assert client.get(URL).json()["enabled"] is False
+    assert client.get(ALL).json()["sources"] == []
 
 
 def test_guess_compare_and_take_over(client, series, server):
@@ -110,7 +114,7 @@ def test_guess_compare_and_take_over(client, series, server):
     assert detail["info"]["publisher"] == "Beispielverlag" and detail["comicvine_id"] == 1
     assert detail["books"][0]["title"] == "Nr. 1: Folge 1"
     assert detail["gaps"] == {"numbers": [[4, 10]]}
-    assert client.get(URL).json()["open"] == []
+    assert client.get(ALL).json()["open"] == []
     assert client.get("/api/series?q=night falcon").json()[0]["id"] == series
 
     # Auch diese Beschreibung lässt sich übersetzen.
@@ -120,19 +124,19 @@ def test_guess_compare_and_take_over(client, series, server):
     client.put(f"/api/admin/metadata/{series}/translation", json=body)
     assert client.get(f"/api/series/{series}").json()["summary_de"] == "Ein Falke."
 
-    client.delete(f"{URL}/{series}")
-    assert [s["id"] for s in client.get(URL).json()["open"]] == [series]
+    client.delete(f"{ALL}/{series}")
+    assert [s["id"] for s in client.get(ALL).json()["open"]] == [series]
     asked = json.dumps(server.asked)
     assert "richtig" not in asked and "cbz" not in asked
 
 
 def test_nothing_fits(client, series):
     assert client.get(f"{URL}/{series}/search?q=nichts").json() == []
-    client.put(f"{URL}/{series}", json={"volume_id": None})
-    assert client.get(URL).json()["open"] == []
+    client.post(f"{ALL}/{series}/skip")
+    assert client.get(ALL).json()["open"] == []
     assert client.get(f"/api/series/{series}").json()["info"] == {}
-    client.delete(f"{URL}/{series}")
-    assert len(client.get(URL).json()["open"]) == 1
+    client.delete(f"{ALL}/{series}")
+    assert len(client.get(ALL).json()["open"]) == 1
 
 
 def test_locked_series_are_never_searched(client, series, server):
@@ -143,7 +147,7 @@ def test_locked_series_are_never_searched(client, series, server):
     assert client.put(f"{URL}/{series}", json={"volume_id": 1}).status_code == 409
     book = client.get(f"/api/series/{series}").json()["books"][0]["id"]
     assert client.put(f"{URL}/books/{book}", json={"issue_id": 101}).status_code == 409
-    assert server.asked == [] and client.get(URL).json()["open"] == []
+    assert server.asked == [] and client.get(ALL).json()["open"] == []
 
 
 def test_answers_are_kept_and_errors_hide_the_key(server):
@@ -151,13 +155,13 @@ def test_answers_are_kept_and_errors_hide_the_key(server):
     client.search("richtig", "Nachtfalke")
     client.search("richtig", "Nachtfalke")
     assert len(server.asked) == 1
-    with pytest.raises(ComicVineError, match="bremst"):
+    with pytest.raises(ComicError, match="aufgebraucht"):
         client.search("richtig", "zu viel")
-    with pytest.raises(ComicVineError) as caught:
+    with pytest.raises(ComicError) as caught:
         ComicVine("http://127.0.0.1:9", spacing=0).search("geheim", "x")
     assert "geheim" not in str(caught.value) and caught.value.__cause__ is None
     client._pictures["v9"] = "http://169.254.169.254/x.png"
-    with pytest.raises(ComicVineError, match="Unbekannte Adresse"):
+    with pytest.raises(ComicError, match="Unbekannte Adresse"):
         client.picture("v9")
 
 
@@ -171,14 +175,14 @@ def test_candidates():
         volume(3, "Batman: Year One", 2005),
         volume(4, "Batman", 2030),
     ]
-    found = [v["id"] for v in comicvine.candidates("Batman", 2017, volumes)]
+    found = [v["id"] for v in comics.candidates("Batman", 2017, volumes)]
     assert found == [1, 2]
-    assert [v["id"] for v in comicvine.candidates("Batman (2016)", None, volumes)] == [2]
-    assert comicvine.similar("Spider-Man", "Spider Man") == 1
+    assert [v["id"] for v in comics.candidates("Batman (2016)", None, volumes)] == [2]
+    assert comics.similar("Spider-Man", "Spider Man") == 1
 
 
 def test_clear_winner():
-    assert comicvine.clear_winner([(1, 3), (2, 20)]) == 1
-    assert comicvine.clear_winner([(1, 3), (2, 5)]) is None
-    assert comicvine.clear_winner([(1, 30)]) is None
-    assert comicvine.clear_winner([]) is None
+    assert comics.clear_winner([(1, 3), (2, 20)]) == 1
+    assert comics.clear_winner([(1, 3), (2, 5)]) is None
+    assert comics.clear_winner([(1, 30)]) is None
+    assert comics.clear_winner([]) is None

@@ -24,11 +24,11 @@
   const admin = app.user.role === 'admin';
   // Eingeschaltete Quellen, nur für Admins
   let metadata = $state(false);
-  let comicvine = $state(false);
-  if (admin) Promise.all([api.get('/admin/metadata'), api.get('/admin/comicvine')]).then(([anilist, vine]) => {
+  let comicSources = $state([]);
+  if (admin) Promise.all([api.get('/admin/metadata'), api.get('/admin/comics')]).then(([anilist, comics]) => {
     metadata = anilist.enabled;
-    comicvine = vine.enabled;
-    if (metadata || comicvine) translate();
+    comicSources = comics.sources;
+    if (metadata || comicSources.length) translate();
   }, () => {});
   let details = $state(null); // Buch, dessen Angaben offen sind
   let everything = $state(false);
@@ -91,9 +91,9 @@
       </div>
       {#if series.info.url}
         <p class="muted">
-          {#if series.comicvine_id}
+          {#if series.comicvine_id || series.gcd_id}
             {[series.info.publisher, series.info.year, series.info.count && t('insgesamt {0} Hefte', series.info.count)].filter(Boolean).join(', ')}
-            <a href={series.info.url} target="_blank" rel="noreferrer">Comic Vine</a>
+            <a href={series.info.url} target="_blank" rel="noreferrer">{series.info.source ?? 'Comic Vine'}</a>
           {:else}
             {[...series.info.genres.map(tr), tr(series.info.status), series.info.volumes && t('insgesamt {0} Bände', series.info.volumes)].filter(Boolean).join(', ')}
             <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
@@ -131,9 +131,9 @@
           <p class="muted">{t('Von Hand geänderte Angaben bleiben dabei erhalten.')}</p>
           <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; translate(); return load(); }} />
         </section>{/if}
-        {#if comicvine}<section class="panel stack" aria-label={t('Comic Vine')}>
-          <h2>{t('Von Comic Vine übernehmen')}</h2>
-          <ComicMatch {series} matched={!!series.comicvine_id} onchange={() => { editing = false; translate(); return load(); }} />
+        {#if comicSources.length}<section class="panel stack" aria-label={t('Comicdaten')}>
+          <h2>{t('Comicdaten übernehmen')}</h2>
+          <ComicMatch {series} sources={comicSources} matched={!!(series.comicvine_id || series.gcd_id)} onchange={() => { editing = false; translate(); return load(); }} />
         </section>{/if}
         {#if series.books.length > 1}<section class="panel stack" aria-label={t('Angaben aller Bücher')}>
           <div class="row spread">

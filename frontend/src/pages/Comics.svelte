@@ -3,18 +3,24 @@
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.js';
   import ComicMatch from '../lib/ComicMatch.svelte';
-  import { matchAlone } from '../lib/comicvine.js';
+  import { choice, matchAlone, skip } from '../lib/comics.svelte.js';
   import { t } from '../lib/i18n.svelte.js';
+  import SourceChoice from '../lib/SourceChoice.svelte';
   import { toast } from '../lib/state.svelte.js';
   import { translateMissing } from '../lib/translator.svelte.js';
 
   let open = $state(null);
+  let sources = $state([]);
   let error = $state('');
   let running = $state(null); // Titel der Serie, die gerade dran ist
   let stopping = $state(false);
   let report = $state([]);
   const series = $derived(open?.[0]);
-  const load = () => api.get('/admin/comicvine').then((data) => (open = data.open), (e) => (error = e.message));
+  const load = () => api.get('/admin/comics').then((data) => {
+    sources = data.sources;
+    if (!sources.includes(choice.source)) choice.source = sources[0] ?? '';
+    open = data.open;
+  }, (e) => (error = e.message));
   load();
   onDestroy(() => (stopping = true));
 
@@ -38,7 +44,7 @@
   }
   const next = () => (open = open.slice(1));
   async function none() {
-    await api.put(`/admin/comicvine/${series.id}`, { volume_id: null });
+    await skip(series.id);
     next();
   }
   function done() {
@@ -53,11 +59,12 @@
   {#if open?.length}
     <section class="panel stack" aria-label={t('Automatisch')}>
       <p>{t('Automatisch übernimmt Yomibako nur, wo Name, Nummer und Cover passen. Den Rest ordnest du darunter selbst zu.')}</p>
+      <SourceChoice {sources} disabled={running !== null} />
       <div class="row">
         {#if running !== null}<button onclick={() => (stopping = true)} disabled={stopping}>{t('Anhalten')}</button><span role="status">{running}</span>
         {:else}<button class="primary" onclick={automatic}>{open.length === 1 ? t('1 Comic automatisch zuordnen') : t('{0} Comics automatisch zuordnen', open.length)}</button>{/if}
       </div>
-      <p class="muted">{t('Comic Vine erlaubt etwa 200 Abfragen in der Stunde. Jedes Heft braucht eine; bei vielen Heften geht es später weiter.')}</p>
+      <p class="muted">{choice.source === 'gcd' ? t('Erlaubt sind 30 Abfragen in der Stunde, mit Konto 2000 am Tag. Jedes Heft braucht eine; danach geht es dort weiter, wo es aufgehört hat.') : t('Erlaubt sind etwa 200 Abfragen in der Stunde. Jedes Heft braucht eine; danach geht es dort weiter, wo es aufgehört hat.')}</p>
     </section>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -72,7 +79,7 @@
   {:else if series}
     <section class="panel stack">
       <h2>{series.title}</h2>
-      {#key series.id}<ComicMatch {series} onchange={done} />{/key}
+      {#key series.id}<ComicMatch {series} {sources} onchange={done} />{/key}
       <div class="row">
         <button onclick={next}>{t('Später')}</button>
         <button onclick={none}>{t('Keiner passt')}</button>

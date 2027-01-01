@@ -32,6 +32,7 @@ class Config:
     comicvine_url: str = field(
         default_factory=lambda: _env("COMICVINE_URL", "https://comicvine.gamespot.com")
     )
+    gcd_url: str = field(default_factory=lambda: _env("GCD_URL", "https://www.comics.org"))
     anilist_url: str = field(
         default_factory=lambda: _env("ANILIST_URL", "https://graphql.anilist.co")
     )

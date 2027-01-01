@@ -313,13 +313,56 @@ test('Metadaten von AniList übernehmen', async ({ page, context }) => {
   await panel.getByLabel('AniList verwenden').uncheck();
 });
 
+test('Deutschen Comic über die Grand Comics Database zuordnen', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Comicdaten' });
+  await panel.getByLabel('Grand Comics Database verwenden').check();
+  await panel.getByText('Konto eintragen für mehr Abfragen').click();
+  await panel.getByLabel('Benutzername bei der Grand Comics Database').fill('ich');
+  await panel.getByLabel('Passwort bei der Grand Comics Database').fill('falsch');
+  await panel.getByRole('button', { name: 'Konto verbinden' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Benutzername oder Passwort ist falsch.');
+  await panel.getByLabel('Passwort bei der Grand Comics Database').fill('richtig');
+  await panel.getByRole('button', { name: 'Konto verbinden' }).click();
+  await expect(panel.getByText('Mit Konto angemeldet: 2000 Abfragen am Tag.')).toBeVisible();
+  await panel.getByRole('link', { name: /zuordnen/ }).click();
+  await expect(page.getByLabel('Sprache der Ausgabe').first()).toHaveValue('de');
+  await page.getByRole('button', { name: /automatisch zuordnen/ }).click();
+  await expect(page.getByText('1 von 2 Büchern zugeordnet')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('link', { name: 'Nachtfalke' }).click();
+  await expect(page.getByRole('link', { name: 'Grand Comics Database' })).toHaveAttribute('href', 'https://www.comics.org/series/1/');
+
+  // Von Hand, und wieder zurück
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const match = page.getByRole('region', { name: 'Comicdaten' });
+  await match.getByRole('button', { name: 'Reihe suchen' }).click();
+  await expect(match.getByText('2. Auflage')).toBeVisible();
+  await match.getByRole('button', { name: 'Nachtfalke (2016) auswählen' }).click();
+  await expect(match.getByText('Schon übernommen')).toBeVisible();
+  await expect(match.getByText('Cover weicht ab, bitte vergleichen')).toBeVisible();
+  await match.getByRole('button', { name: 'Andere Reihe' }).click();
+  await match.getByRole('button', { name: 'Zuordnung entfernen' }).click();
+  await expect(page.getByRole('link', { name: 'Grand Comics Database' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const all = page.getByRole('region', { name: 'Angaben aller Bücher' });
+  await all.getByRole('button', { name: 'Öffnen' }).click();
+  await all.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(page.getByRole('heading', { name: 'Nachtfalke', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Nachtfalke 001/ })).toBeVisible();
+
+  await page.goto('/#/admin');
+  await panel.getByLabel('Grand Comics Database verwenden').uncheck();
+  await expect(panel.getByRole('link', { name: /zuordnen/ })).toHaveCount(0);
+});
+
 test('Comic über Comic Vine zuordnen, Angaben ändern und in die Datei schreiben', async ({ page, browser }) => {
   page.on('dialog', (dialog) => dialog.accept());
   await login(page, '/#/admin');
-  const panel = page.getByRole('region', { name: 'Comic Vine' });
+  const panel = page.getByRole('region', { name: 'Comicdaten' });
   await panel.getByLabel('API-Schlüssel').fill('falsch');
   await panel.getByRole('button', { name: 'Prüfen und speichern' }).click();
-  await expect(panel.getByRole('alert')).toHaveText('Comic Vine kennt diesen Schlüssel nicht.');
+  await expect(panel.getByRole('alert')).toHaveText('Comic Vine lehnt den Zugang ab.');
   await panel.getByLabel('API-Schlüssel').fill('richtig');
   await panel.getByRole('button', { name: 'Prüfen und speichern' }).click();
   await panel.getByRole('link', { name: /zuordnen/ }).click();
@@ -330,7 +373,7 @@ test('Comic über Comic Vine zuordnen, Angaben ändern und in die Datei schreibe
 
   // Das Heft mit abweichendem Cover von Hand
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
-  await page.getByRole('button', { name: 'Bei Comic Vine suchen' }).click();
+  await page.getByRole('button', { name: 'Reihe suchen' }).click();
   await page.getByRole('button', { name: 'Nachtfalke (2016) auswählen' }).click();
   await expect(page.getByText('Cover passt')).toBeVisible();
   await expect(page.getByText('Cover weicht ab, bitte vergleichen')).toBeVisible();

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.35.0
+
+- Grand Comics Database als zweite Quelle für Comics, auch für deutsche Ausgaben. Geht ohne Konto; mit kostenlosem Konto sind mehr Abfragen erlaubt.
+- Beim Zuordnen Quelle und Sprache der Ausgabe wählen.
+- Ist das Kontingent einer Quelle aufgebraucht, geht das Zuordnen später dort weiter, wo es aufgehört hat.
+
 ## 0.34.0
 
 - Angaben zu Büchern bearbeiten: alle Felder aus `ComicInfo.xml`, einzeln oder für die ganze Serie. Leser können sie ansehen.
