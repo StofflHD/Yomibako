@@ -17,7 +17,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from .nas import SmbPath, scandir
+from .nas import NasPath, scandir
 
 RAR4 = b"Rar!\x1a\x07\x00"
 RAR5 = b"Rar!\x1a\x07\x01\x00"
@@ -95,7 +95,7 @@ def volumes(path: Path) -> list[Path]:
 @contextmanager
 def local_copy(path, directory: Path):
     """Die Werkzeuge brauchen eine echte Datei: Vom NAS wird das Archiv erst geholt."""
-    if not isinstance(path, SmbPath):
+    if not isinstance(path, NasPath):
         yield path
         return
     with tempfile.TemporaryDirectory(prefix="tmp-", dir=directory) as temp:

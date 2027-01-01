@@ -286,7 +286,34 @@ test('Doppelte Dateien suchen', async ({ page }) => {
   await expect(panel.getByText('Nichts doppelt.')).toBeVisible();
 });
 
-test('Mangas direkt vom NAS lesen', async ({ page, baseURL }) => {
+/** Liest einen Band von der eingerichteten Freigabe und stellt wieder zurück. */
+async function readFromNas(page, panel, place) {
+  await panel.getByRole('button', { name: 'Durchsuchen' }).click();
+  await panel.getByRole('button', { name: 'Comics' }).click();
+  await expect(panel.getByRole('button', { name: 'Vom NAS' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Verbinden und speichern' }).click();
+  await expect(page.getByText(`${place}/Comics`, { exact: true })).toBeVisible();
+  await expect(async () => {
+    await page.goto('/#/');
+    await page.goto('/#/library');
+    await page.getByRole('link', { name: 'Vom NAS' }).click({ timeout: 1000 });
+  }).toPass();
+  await page.locator('a.book', { hasText: 'Band 1' }).click();
+  await expect.poll(() => page.getByAltText('Seite 1', { exact: true }).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+
+  await page.goto('/#/admin');
+  await expect(panel.getByLabel('Ordner in der Freigabe')).toHaveValue('Comics');
+  await panel.getByLabel('Eingehängter Ordner').check();
+  await panel.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText(`${place}/Comics`, { exact: true })).toHaveCount(0);
+  await expect(async () => {
+    await page.goto('/#/');
+    await page.goto('/#/library');
+    await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
+test('Mangas direkt per SMB lesen', async ({ page, baseURL }) => {
   test.skip(!fs.existsSync('/usr/sbin/smbd'), 'braucht Samba');
   const address = `127.0.0.1:${Number(new URL(baseURL).port) + 2}`;
   await login(page, '/#/admin');
@@ -300,28 +327,21 @@ test('Mangas direkt vom NAS lesen', async ({ page, baseURL }) => {
   await panel.getByRole('button', { name: 'Verbinden und speichern' }).click();
   await expect(panel.getByRole('alert')).toHaveText('Benutzername oder Passwort stimmt nicht.');
   await panel.getByLabel('Passwort am NAS').fill('nas-geheim');
-  await panel.getByRole('button', { name: 'Durchsuchen' }).click();
-  await panel.getByRole('button', { name: 'Comics' }).click();
-  await expect(panel.getByRole('button', { name: 'Vom NAS' })).toBeVisible();
+  await readFromNas(page, panel, `//${address}/manga`);
+});
+
+test('Mangas direkt per NFS lesen', async ({ page }) => {
+  test.skip(!fs.existsSync('/usr/bin/ganesha.nfsd'), 'braucht NFS-Ganesha');
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'NAS', exact: true });
+  await panel.getByLabel('Freigabe im Netzwerk (NFS)').check();
+  await panel.getByLabel('Adresse des NAS').fill('127.0.0.1:/gibt/es/nicht');
+  await panel.getByLabel('Benutzer-ID am NAS').click();
+  await expect(panel.getByLabel('Freigabe', { exact: true })).toHaveValue('/gibt/es/nicht');
   await panel.getByRole('button', { name: 'Verbinden und speichern' }).click();
-  await expect(page.getByText(`//${address}/manga/Comics`)).toBeVisible();
-  await expect(panel.getByLabel('Passwort am NAS')).toHaveAttribute('placeholder', 'unverändert');
-
-  await expect(async () => {
-    await page.goto('/#/');
-    await page.goto('/#/library');
-    await page.getByRole('link', { name: 'Vom NAS' }).click({ timeout: 1000 });
-  }).toPass();
-  await page.locator('a.book', { hasText: 'Band 1' }).click();
-  await expect.poll(() => page.getByAltText('Seite 1', { exact: true }).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-
-  await page.goto('/#/admin');
-  await panel.getByLabel('Eingehängter Ordner').check();
-  await panel.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(page.getByText(`//${address}/manga/Comics`)).toHaveCount(0);
-  await expect(async () => {
-    await page.goto('/#/');
-    await page.goto('/#/library');
-    await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  // Die Meldung nennt, was das NAS anbietet.
+  await expect(panel.getByRole('alert')).toContainText('Vorhanden: /');
+  const share = (await panel.getByRole('alert').textContent()).split('Vorhanden: ')[1].trim();
+  await panel.getByLabel('Freigabe', { exact: true }).fill(share);
+  await readFromNas(page, panel, `//127.0.0.1${share}`);
 });

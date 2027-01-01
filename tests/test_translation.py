@@ -27,10 +27,16 @@ def messages():
                 if name.endswith(("Error", "Exception")):
                     for text in filter(None, map(text_of, node.args)):
                         yield f"{file.name}: {text}", text
+            elif isinstance(node, ast.FunctionDef) and node.name == "explain":
+                for part in ast.walk(node):
+                    if isinstance(part, ast.Return) and (text := text_of(part.value)):
+                        yield f"{file.name}: {text}", text
             elif isinstance(node, ast.Dict):
                 for key, value in zip(node.keys, node.values, strict=True):
                     # Auch Tabellen „Fehlernummer: Meldung“
-                    listed = isinstance(getattr(key, "value", None), int)
+                    listed = isinstance(getattr(key, "value", None), int) or isinstance(
+                        key, ast.Name
+                    )
                     if (listed or text_of(key) == "detail") and (text := text_of(value)):
                         yield f"{file.name}: {text}", text
 

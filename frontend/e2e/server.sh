@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 python=${PYTHON:-python3}
 dir=$(mktemp -d)
-trap 'kill "${server:-}" "${anilist:-}" "${nas:-}" 2>/dev/null || true; wait; rm -rf "$dir"' EXIT
+trap 'kill "${server:-}" "${anilist:-}" "${nas:-}" "${nfs:-}" 2>/dev/null || true; wait; rm -rf "$dir"' EXIT
 trap 'exit 0' TERM INT
 export YOMIBAKO_MEDIA_DIR=$dir/media YOMIBAKO_DATA_DIR=$dir/data
 export YOMIBAKO_HOST=127.0.0.1 YOMIBAKO_PORT=$1
@@ -21,11 +21,16 @@ for n in 1 3 6; do
   { cat "$dir/media/Webtoon/Kapitel 2.cbz"; head -c "$n" /dev/zero; } > "$dir/media/Lücke/Lücke v0$n.cbz"
 done
 echo "geheim-123" | "$python" -m yomibako user-add --admin --stdin chef
-# Ein „NAS“ für den SMB-Test, wo es Samba gibt
+# Ein „NAS“ für SMB und NFS, wo es die Server gibt
 nas=
+nfs=
+mkdir -p "$dir/nas/Comics"
+cp -r "$dir/media/Zwei Inseln" "$dir/nas/Comics/Vom NAS"
+if [ -x /usr/bin/ganesha.nfsd ]; then
+  "$python" tests/ganesha.py "$dir/nas" &
+  nfs=$!
+fi
 if [ -x /usr/sbin/smbd ]; then
-  mkdir -p "$dir/nas/Comics"
-  cp -r "$dir/media/Zwei Inseln" "$dir/nas/Comics/Vom NAS"
   "$python" tests/samba.py "$dir/nas" $(($1 + 2)) &
   nas=$!
 fi

@@ -19,13 +19,59 @@ PASSWORD = "nas-geheim"
 SUDO = [] if os.geteuid() == 0 else ["sudo", "-n"]
 
 
-def available() -> bool:
-    if not shutil.which("smbd", path="/usr/sbin:/usr/bin"):
+def can_start(program: str) -> bool:
+    if not shutil.which(program, path="/usr/sbin:/usr/bin"):
         return False
     return subprocess.run([*SUDO, "true"], capture_output=True).returncode == 0
 
 
-class Samba:
+def available() -> bool:
+    return can_start("smbd")
+
+
+class Process:
+    """Ein Server im Vordergrund mit eigenem Ordner self.state und self.port."""
+
+    def start(self) -> None:
+        self.process = subprocess.Popen(
+            [*SUDO, "env", "PATH=/usr/sbin:/usr/bin", *self.command],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        for _ in range(200):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 1).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise RuntimeError(f"{self.command[0]} startet nicht.")
+
+    def signal(self, number: int) -> None:
+        group = f"-{os.getpgid(self.process.pid)}"
+        subprocess.run([*SUDO, "kill", f"-{number}", "--", group], check=False)
+
+    def stop(self) -> None:
+        self.signal(signal.SIGKILL)
+        self.process.wait()
+
+    def close(self) -> None:
+        self.stop()
+        subprocess.run([*SUDO, "rm", "-rf", str(self.state)], check=False)
+
+    def run_until_terminated(self) -> None:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+        try:
+            signal.pause()
+        finally:
+            signal.signal(
+                signal.SIGTERM, signal.SIG_IGN
+            )  # sonst bräche ein zweites das Aufräumen ab
+            self.close()
+
+
+class Samba(Process):
     """Das Konto heißt root, damit kein Systembenutzer angelegt werden muss."""
 
     def __init__(self, folder: Path, port: int | None = None):
@@ -37,6 +83,9 @@ class Samba:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
         self.port, self.config = port, self.state / "smb.conf"
+        self.login = {"kind": "smb", "share": "manga", "username": "root", "password": PASSWORD}
+        self.command = ["smbd", "-s", str(self.config), "-F", "--no-process-group"]
+        self.command.append("--debug-stdout")
         share = f"path = {folder}\nread only = yes\n"
         self.config.write_text(
             f"[global]\nserver role = standalone server\nsmb ports = {port}\n"
@@ -61,41 +110,7 @@ class Samba:
     def address(self) -> str:
         return f"127.0.0.1:{self.port}"
 
-    def start(self) -> None:
-        command = ["smbd", "-s", str(self.config), "-F", "--no-process-group", "--debug-stdout"]
-        self.process = subprocess.Popen(
-            [*SUDO, "env", "PATH=/usr/sbin:/usr/bin", *command],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        for _ in range(100):
-            try:
-                socket.create_connection(("127.0.0.1", self.port), 1).close()
-                return
-            except OSError:
-                time.sleep(0.05)
-        raise RuntimeError("Samba startet nicht.")
-
-    def signal(self, number: int) -> None:
-        group = f"-{os.getpgid(self.process.pid)}"
-        subprocess.run([*SUDO, "kill", f"-{number}", "--", group], check=False)
-
-    def stop(self) -> None:
-        self.signal(signal.SIGKILL)
-        self.process.wait()
-
-    def close(self) -> None:
-        self.stop()
-        subprocess.run([*SUDO, "rm", "-rf", str(self.state)], check=False)
-
 
 if __name__ == "__main__":
     server = Samba(Path(sys.argv[1]).resolve(), int(sys.argv[2]))
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
-    try:
-        signal.pause()
-    finally:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)  # sonst bräche ein zweites das Aufräumen ab
-        server.close()
+    server.run_until_terminated()

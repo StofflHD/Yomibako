@@ -12,7 +12,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from pypdfium2.raw import FPDF_ERR_PASSWORD, FPDF_PAGEOBJ_IMAGE
 
-from .nas import SmbPath
+from .nas import NasPath
 
 # Breite der erzeugten Bilder in Pixeln. Gescannte Seiten behalten ihre eigene.
 MIN_WIDTH, DEFAULT_WIDTH, MAX_WIDTH = 1000, 1600, 2400
@@ -42,7 +42,7 @@ def _document(path: Path):
         document = file = None
         try:
             # Auch vom NAS liest PDFium nur die Stellen, die es braucht.
-            file = path.open("rb") if isinstance(path, SmbPath) else None
+            file = path.open("rb") if isinstance(path, NasPath) else None
             document = pdfium.PdfDocument(file or path)
             yield document
         except pdfium.PdfiumError as exc:

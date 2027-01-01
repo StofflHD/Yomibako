@@ -13,7 +13,9 @@ RestartSec=5
 UMask=0027
 # Nur Optionen, die auch in LXC-Containern ohne "nesting" funktionieren.
 NoNewPrivileges=true
-CapabilityBoundingSet=
+# NFS-Server nehmen meist nur Absender-Ports unter 1024 an; sonst darf der Dienst nichts.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target

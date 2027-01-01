@@ -80,12 +80,18 @@ update
 
 ### NAS im Browser einrichten
 
-Unter **Verwaltung → NAS** auf **Freigabe im Netzwerk (SMB)** stellen und Adresse, Freigabe, Ordner und Zugangsdaten eintragen. Yomibako liest die Freigabe selbst und nur lesend, auf dem Proxmox-Host ist nichts zu tun. Mit **Eingehängter Ordner** geht es jederzeit zurück.
+Unter **Verwaltung → NAS** eine **Freigabe im Netzwerk** per SMB oder NFS wählen und Adresse, Freigabe und Ordner eintragen, bei SMB auch die Zugangsdaten. Yomibako liest die Freigabe selbst und nur lesend, auf dem Proxmox-Host ist nichts zu tun. Mit **Eingehängter Ordner** geht es jederzeit zurück.
 
 - Zeigen beide auf dieselben Mangas, bleiben Lesestände, Lesezeichen und Listen erhalten.
-- Am besten ein eigenes Konto am NAS anlegen, das nur diese Freigabe lesen darf. Das Passwort steht im Klartext in `/var/lib/yomibako/nas.json`, lesbar nur für den Dienst, und ist in den Sicherungen nicht enthalten.
+- Bei SMB am besten ein eigenes Konto am NAS anlegen, das nur diese Freigabe lesen darf. Das Passwort steht im Klartext in `/var/lib/yomibako/nas.json`, lesbar nur für den Dienst, und ist in den Sicherungen nicht enthalten.
 - CBR und CB7 müssen beim ersten Einlesen ganz übertragen werden. Bei vielen solchen Dateien dauert der erste Scan entsprechend länger.
-- NFS-Freigaben gehen nur über Proxmox, siehe nächster Abschnitt.
+
+Für NFS außerdem:
+
+- Am NAS die IP-Adresse des Containers in den NFS-Regeln der Freigabe eintragen, Lesen genügt.
+- Als Freigabe gilt der ganze Pfad, den das NAS anzeigt, bei Synology etwa `/volume1/manga`.
+- Das NAS muss NFS in Version 3 anbieten. Ein NAS, das nur Version 4 spricht, lässt sich nur über Proxmox einbinden, siehe nächster Abschnitt.
+- NFS kennt kein Passwort. Die Benutzer-ID bleibt leer, außer der Ordner ist nur für ein bestimmtes Konto lesbar. Dann dessen Nummer eintragen, etwa `1000` oder mit Gruppe `1000:100`.
 
 ### Manga-Ordner über Proxmox einbinden
 

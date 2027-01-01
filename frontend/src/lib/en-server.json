@@ -122,5 +122,16 @@
   "Das NAS kennt diesen Benutzer nicht.": "The NAS does not know this user.",
   "Das NAS ist nicht erreichbar. {0}": "The NAS cannot be reached. {0}",
   "Bitte gib das Passwort noch einmal ein.": "Please enter the password again.",
-  "Das NAS wird nur gelesen.": "The NAS is only ever read."
+  "Das NAS wird nur gelesen.": "The NAS is only ever read.",
+  "Bitte gib den Pfad der Freigabe an, etwa /volume1/manga.": "Please enter the path of the share, for example /volume1/manga.",
+  "Die Benutzer-ID ist eine Zahl, etwa 1000 oder 1000:100.": "The user ID is a number, for example 1000 or 1000:100.",
+  "Auf dem NAS ist NFS in Version 3 nicht eingeschaltet.": "NFS version 3 is not enabled on the NAS.",
+  "Diese Freigabe gibt es auf dem NAS nicht. Vorhanden: {0}": "This share does not exist on the NAS. Available: {0}",
+  "Das NAS lässt Yomibako nicht zu. Trage dort die IP-Adresse des Containers in den NFS-Regeln der Freigabe ein.": "The NAS does not let Yomibako in. Add the IP address of the container to the NFS rules of the share there.",
+  "Diese Benutzer-ID darf den Ordner auf dem NAS nicht lesen.": "This user ID is not allowed to read the folder on the NAS.",
+  "Unvollständige Antwort vom NAS.": "Incomplete answer from the NAS.",
+  "Kein freier Port für die Verbindung zum NAS.": "No free port for the connection to the NAS.",
+  "Das NAS hat die Verbindung getrennt.": "The NAS closed the connection.",
+  "Unerwartet große Antwort vom NAS.": "Unexpectedly large answer from the NAS.",
+  "Der Ordner lässt sich nicht vollständig auflisten.": "The folder cannot be listed completely."
 }

@@ -1,34 +1,22 @@
-"""Liest Mangas direkt von einer SMB-Freigabe, ohne sie einzuhängen.
+"""Liest Mangas direkt von einer Freigabe im Netzwerk (SMB oder NFS), ohne sie einzuhängen.
 
-Einhängen darf ein unprivilegierter Container nicht. SmbPath verhält sich wie der
+Einhängen darf ein unprivilegierter Container nicht. NasPath verhält sich wie der
 Teil von pathlib.Path, den Yomibako für den Medienordner braucht, und öffnet
 alles nur lesend. Fehler kommen immer als OSError an.
 """
 
 import io
 import json
-import logging
 import os
 import re
-import socket
 import threading
 import time
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path, PurePosixPath
-from types import SimpleNamespace
 
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 CONNECT_TIMEOUT = 10
 IDLE = 300  # Sekunden ohne Zugriff, nach denen getrennt wird, damit das NAS schlafen kann
-ANSWER_TIMEOUT = 15  # Sekunden ohne Antwort, nach denen die Verbindung geprüft wird
 SERVER = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(:\d{1,5})?")
-# Sitzung oder Freigabe wurde vom NAS beendet, etwa nach langer Pause
-SESSION_GONE = {0xC00000C9, 0xC0000203, 0xC000020C, 0xC000035C}
-
-for noisy in ("smbprotocol", "smbclient", "spnego"):
-    # Sonst stünden im Protokoll Dutzende Zeilen je Seite. Fehler kommen als Ausnahme an.
-    logging.getLogger(noisy).setLevel(logging.CRITICAL)
 
 
 class NasError(Exception):
@@ -44,18 +32,41 @@ class Settings:
     share: str = ""
     folder: str = ""
     username: str = ""
-    password: str = ""
+    password: str = ""  # nur SMB
+    kind: str = "smb"
 
     def checked(self) -> "Settings":
-        server, share = self.server.strip(), self.share.strip().strip("\\/")
-        folder = "/".join(p for p in re.split(r"[\\/]+", self.folder.strip()) if p)
+        server, username = self.server.strip(), self.username.strip()
         if not SERVER.fullmatch(server):
             raise NasError("Bitte gib die Adresse des NAS an, etwa 192.168.1.20.")
-        if not share or re.search(r'[\\/:*?"<>|\x00-\x1f]', share):
-            raise NasError("Bitte gib den Namen der Freigabe an, ohne Schrägstriche.")
-        if {".", ".."} & set(folder.split("/")) or re.search(r'[:*?"<>|\x00-\x1f]', folder):
+        folder = parts(self.folder)
+        if self.kind == "nfs":
+            share, password = "/" + "/".join(parts(self.share, "/")), ""
+            if share == "/":
+                raise NasError("Bitte gib den Pfad der Freigabe an, etwa /volume1/manga.")
+            if not re.fullmatch(r"(\d{1,9}(:\d{1,9})?)?", username):
+                raise NasError("Die Benutzer-ID ist eine Zahl, etwa 1000 oder 1000:100.")
+        else:
+            share, password = self.share.strip().strip("\\/"), self.password
+            if not share or re.search(r'[\\/:*?"<>|\x00-\x1f]', share):
+                raise NasError("Bitte gib den Namen der Freigabe an, ohne Schrägstriche.")
+            if re.search(r'[:*?"<>|]', "".join(folder)):
+                raise NasError("Dieser Ordnername ist nicht möglich.")
+        names = {*folder, *parts(share)}
+        if {".", ".."} & names or re.search(r"[\x00-\x1f]", "".join(names)):
             raise NasError("Dieser Ordnername ist nicht möglich.")
-        return Settings(self.enabled, server, share, folder, self.username.strip(), self.password)
+        return replace(
+            self,
+            server=server,
+            share=share,
+            folder="/".join(folder),
+            username=username,
+            password=password,
+        )
+
+
+def parts(path: str, separators: str = r"\/") -> list[str]:
+    return [p for p in re.split(f"[{re.escape(separators)}]+", path.strip()) if p]
 
 
 def load(file: Path) -> Settings:
@@ -75,124 +86,71 @@ def save(file: Path, settings: Settings) -> None:
     os.replace(partial, file)
 
 
-class Share:
-    """Eine Verbindung, die sich alle Threads teilen und die sich selbst erneuert."""
+class Link:
+    """Gemeinsames der Verbindungen. Alle Threads teilen sich eine, sie erneuert sich selbst.
+
+    Unterklassen können stat, scandir und open (nur lesend) und erklären mit explain,
+    was bei der Einrichtung schiefging.
+    """
 
     def __init__(self, settings: Settings):
-        import smbclient  # erst bei Bedarf, das spart sonst Arbeitsspeicher
-
-        self._smb = smbclient
         self.settings = settings
-        host, _, port = settings.server.partition(":")
-        self.host = host
-        self._key = f"{host.lower()}:{port or 445}"
-        self._cache: dict = {}
-        self._lock = threading.Lock()
+        self.host, _, port = settings.server.partition(":")
+        self.port = int(port) if port else None
         self.used = time.monotonic()
-        self._options = {
-            "username": settings.username or "guest",
-            "password": settings.password,
-            "port": int(port or 445),
-            "connection_cache": self._cache,
-            "connection_timeout": CONNECT_TIMEOUT,
-            "auth_protocol": "ntlm",
-            # Gäste haben keinen Schlüssel, mit dem sich etwas unterschreiben ließe.
-            "require_signing": bool(settings.username),
-        }
 
     @property
-    def root(self) -> "SmbPath":
-        return SmbPath(self, self.settings.folder)
+    def root(self) -> "NasPath":
+        return NasPath(self, self.settings.folder)
 
-    def _connect(self) -> None:
-        with self._lock:
-            connection = self._cache.get(self._key)
-            if connection and connection.transport.connected:
-                return
-            self._smb.ClientConfig(
-                skip_dfs=True, require_secure_negotiate=bool(self.settings.username)
-            )
-            try:
-                self._smb.register_session(self.host, **self._options)
-            except Exception:
-                self._drop()
-                raise
-            connection = self._cache[self._key]
-            # Ein ausgeschaltetes NAS soll niemanden minutenlang warten lassen.
-            connection._receive_timeout = ANSWER_TIMEOUT
-            link = getattr(connection.transport, "_sock", None)
-            if link:
-                link.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-                if hasattr(socket, "TCP_USER_TIMEOUT"):
-                    limit = ANSWER_TIMEOUT * 1000
-                    link.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, limit)
+    def when_idle(self, action) -> None:
+        """Ruft action auf, sobald länger niemand mehr etwas wollte."""
 
-            self._rest_later(connection)
-
-    def _rest_later(self, connection) -> None:
         def look() -> None:
-            with self._lock:
-                if self._cache.get(self._key) is not connection:
-                    return
-                if time.monotonic() - self.used >= IDLE:
-                    self._drop(connection)
-                else:
-                    self._rest_later(connection)
+            if time.monotonic() - self.used >= IDLE:
+                action()
+            else:
+                self.when_idle(action)
 
         timer = threading.Timer(max(0.05, self.used + IDLE - time.monotonic()), look)
         timer.daemon = True
         timer.start()
 
-    def _drop(self, connection=None) -> None:
-        current = self._cache.get(self._key)
-        if current and (connection is None or connection is current):
-            self._cache.pop(self._key, None)
-            try:
-                current.transport.close()
-            except Exception:
-                pass  # war schon getrennt
 
-    def close(self) -> None:
-        with self._lock:
-            self._drop()
+class RawFile(io.RawIOBase):
+    def readable(self) -> bool:
+        return True
 
-    def call(self, action, rel: str, **options):
-        path = "\\".join(["", "", self.host, self.settings.share, *filter(None, rel.split("/"))])
-        for attempt in (1, 2):
-            self.used = time.monotonic()
-            connection = None
-            try:
-                self._connect()
-                connection = self._cache.get(self._key)
-                return action(path, **self._options, **options)
-            except Exception as exc:
-                status = getattr(exc, "ntstatus", getattr(exc, "status", None))
-                if status is not None and status not in SESSION_GONE:
-                    raise as_os_error(exc) from exc
-                with self._lock:
-                    self._drop(connection)
-                # Nach langer Pause hat das NAS die Verbindung oft schon getrennt.
-                if attempt == 2 or connection is None:
-                    raise as_os_error(exc) from exc
+    def seekable(self) -> bool:
+        return True
+
+    def readall(self) -> bytes:
+        # Von sich aus fragt Python in winzigen Stücken nach.
+        return b"".join(iter(lambda: self.read(1024 * 1024), b""))
 
 
-def as_os_error(exc: Exception) -> OSError:
-    return exc if isinstance(exc, OSError) else OSError(str(exc))
+def link(settings: Settings) -> Link:
+    # Erst bei Bedarf laden, das spart sonst Arbeitsspeicher.
+    if settings.kind == "nfs":
+        from .nfs import NfsShare as share
+    else:
+        from .smb import SmbShare as share
+    return share(settings)
 
 
-class SmbPath:
-    def __init__(self, share: Share, rel: str):
+class NasPath:
+    def __init__(self, share: Link, rel: str):
         self.share, self.rel = share, rel
 
-    def __truediv__(self, name: str) -> "SmbPath":
-        return SmbPath(self.share, "/".join(filter(None, (self.rel, str(name)))))
+    def __truediv__(self, name: str) -> "NasPath":
+        return NasPath(self.share, "/".join(filter(None, (self.rel, str(name)))))
 
     def __str__(self) -> str:
         settings = self.share.settings
-        return "/".join(filter(None, ("/", settings.server, settings.share, self.rel)))
+        return "/".join(filter(None, ("/", settings.server, settings.share.strip("/"), self.rel)))
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, SmbPath) and (self.share, self.rel) == (other.share, other.rel)
+        return isinstance(other, NasPath) and (self.share, self.rel) == (other.share, other.rel)
 
     def __hash__(self) -> int:
         return hash((id(self.share), self.rel))
@@ -202,20 +160,17 @@ class SmbPath:
         return PurePosixPath(self.rel).name
 
     @property
-    def parent(self) -> "SmbPath":
-        return SmbPath(self.share, self.rel.rpartition("/")[0])
+    def parent(self) -> "NasPath":
+        return NasPath(self.share, self.rel.rpartition("/")[0])
 
-    def with_name(self, name: str) -> "SmbPath":
+    def with_name(self, name: str) -> "NasPath":
         return self.parent / name
 
     def scandir(self) -> list:
-        def entries(path, **options):
-            return [Entry(e) for e in self.share._smb.scandir(path, **options)]
-
-        return self.share.call(entries, self.rel)
+        return self.share.scandir(self.rel)
 
     def stat(self):
-        return self.share.call(self.share._smb.stat, self.rel)
+        return self.share.stat(self.rel)
 
     def _is(self, test) -> bool:
         try:
@@ -235,80 +190,16 @@ class SmbPath:
     def open(self, mode: str = "rb") -> io.BufferedReader:
         if mode != "rb":
             raise PermissionError("Das NAS wird nur gelesen.")
-        raw = self.share.call(
-            self.share._smb.open_file,
-            self.rel,
-            mode="rb",
-            buffering=0,
-            share_access="rwd",  # andere dürfen die Datei gleichzeitig benutzen
-        )
-        return io.BufferedReader(_Reader(raw, self.share), 64 * 1024)
+        return io.BufferedReader(self.share.open(self.rel), 64 * 1024)
 
     def read_bytes(self) -> bytes:
         with self.open() as file:
             return file.read()
 
 
-class Entry:
-    """Wie os.DirEntry. Nutzt, was die Auflistung schon enthält, statt je Datei nachzufragen."""
-
-    def __init__(self, entry):
-        self.name = entry.name
-        self._link, self._directory = entry.is_symlink(), entry.is_dir(follow_symlinks=False)
-        info = entry.smb_info
-        modified = (info.last_write_time - EPOCH) // timedelta(microseconds=1) * 1000
-        self._stat = SimpleNamespace(st_size=info.end_of_file, st_mtime_ns=modified)
-
-    def is_dir(self, follow_symlinks: bool = False) -> bool:
-        return self._directory
-
-    def is_file(self, follow_symlinks: bool = False) -> bool:
-        return not self._link and not self._directory
-
-    def stat(self) -> SimpleNamespace:
-        return self._stat
-
-
-class _Reader(io.RawIOBase):
-    """Übersetzt Verbindungsfehler beim Lesen in OSError."""
-
-    def __init__(self, raw, share: Share):
-        self._raw, self._share = raw, share
-
-    def readable(self) -> bool:
-        return True
-
-    def seekable(self) -> bool:
-        return True
-
-    def _try(self, action, *args):
-        self._share.used = time.monotonic()
-        try:
-            return action(*args)
-        except Exception as exc:
-            raise as_os_error(exc) from exc
-
-    def readinto(self, buffer) -> int:
-        return self._try(self._raw.readinto, buffer)
-
-    def seek(self, offset: int, whence: int = 0) -> int:
-        return self._try(self._raw.seek, offset, whence)
-
-    def tell(self) -> int:
-        return self._raw.tell()
-
-    def close(self) -> None:
-        if not self.closed:
-            try:
-                self._raw.close()
-            except Exception:
-                pass  # Verbindung weg, damit ist die Datei auch zu
-        super().close()
-
-
 def scandir(path) -> list:
     """Inhalt eines Ordners, egal ob auf der Platte oder auf dem NAS."""
-    if isinstance(path, SmbPath):
+    if isinstance(path, NasPath):
         return path.scandir()
     with os.scandir(path) as entries:
         return list(entries)
@@ -321,7 +212,7 @@ def skipped(name: str) -> bool:
 
 def folders(settings: Settings) -> list[str]:
     """Unterordner des angegebenen Ordners, zum Aussuchen."""
-    share = Share(settings)
+    share = link(settings)
     try:
         entries = attempt(share)
         return sorted(
@@ -331,9 +222,9 @@ def folders(settings: Settings) -> list[str]:
         share.close()
 
 
-def connect(settings: Settings) -> Share:
+def connect(settings: Settings) -> Link:
     """Verbindet und prüft, dass dort wirklich etwas liegt."""
-    share = Share(settings)
+    share = link(settings)
     try:
         if not attempt(share):
             raise NasError("Dieser Ordner ist leer.")
@@ -343,24 +234,10 @@ def connect(settings: Settings) -> Share:
     return share
 
 
-def attempt(share: Share) -> list:
+def attempt(share: Link) -> list:
     try:
         return share.root.scandir()
     except OSError as exc:
-        cause = exc.__cause__ if exc.__cause__ is not None else exc
-        status = getattr(cause, "ntstatus", getattr(cause, "status", None))
-        known = {
-            0xC000006D: "Benutzername oder Passwort stimmt nicht.",
-            0xC000006E: "Dieses Konto darf sich am NAS nicht anmelden.",
-            0xC0000022: "Dieses Konto darf den Ordner auf dem NAS nicht lesen.",
-            0xC00000CC: "Diese Freigabe gibt es auf dem NAS nicht.",
-            0xC0000225: "Diese Freigabe gibt es auf dem NAS nicht.",
-            0xC0000034: "Diesen Ordner gibt es in der Freigabe nicht.",
-            0xC000003A: "Diesen Ordner gibt es in der Freigabe nicht.",
-            0xC0000103: "Das ist kein Ordner.",
-        }
-        if status in known:
-            raise NasError(known[status]) from exc
-        if "guest" in str(cause).lower():
-            raise NasError("Das NAS kennt diesen Benutzer nicht.") from exc
-        raise NasError(f"Das NAS ist nicht erreichbar. {cause}") from exc
+        if message := share.explain(exc):
+            raise NasError(message) from exc
+        raise NasError(f"Das NAS ist nicht erreichbar. {exc}") from exc

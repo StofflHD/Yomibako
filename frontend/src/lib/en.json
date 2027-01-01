@@ -416,5 +416,9 @@
   "Hier gibt es keine weiteren Ordner.": "There are no more folders here.",
   "Verbinde …": "Connecting …",
   "Verbinden und speichern": "Connect and save",
-  "Verbunden. Die Mangas werden eingelesen.": "Connected. Your manga are being read."
+  "Verbunden. Die Mangas werden eingelesen.": "Connected. Your manga are being read.",
+  "Freigabe im Netzwerk (NFS)": "Network share (NFS)",
+  "Benutzer-ID am NAS": "User ID on the NAS",
+  "Trage am NAS die IP-Adresse des Containers in den NFS-Regeln der Freigabe ein. Lesen genügt.": "On the NAS, add the IP address of the container to the NFS rules of the share. Read access is enough.",
+  "meist leer": "usually empty"
 }

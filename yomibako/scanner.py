@@ -34,7 +34,7 @@ from .archive import (
     natural_key,
 )
 from .config import Config
-from .nas import SmbPath, scandir, skipped
+from .nas import NasPath, scandir, skipped
 from .probe import Probe
 from .shelves import LOCAL, arrange
 
@@ -422,7 +422,7 @@ class ScanWorker:
                 self._media_result = exc
             finally:
                 db.close()
-                if isinstance(root, SmbPath) and root.share is not self.config.share:
+                if isinstance(root, NasPath) and root.share is not self.config.share:
                     root.share.close()  # inzwischen umgestellt
 
     @contextmanager

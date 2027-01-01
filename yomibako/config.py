@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .nas import Share, SmbPath
+from .nas import Link, NasPath
 
 
 def _env(name: str, default: str) -> str:
@@ -31,10 +31,10 @@ class Config:
     )
 
     # Im Browser eingerichtete Freigabe; ohne sie gilt media_dir
-    share: Share | None = None
+    share: Link | None = None
 
     @property
-    def media(self) -> Path | SmbPath:
+    def media(self) -> Path | NasPath:
         """Wo die Mangas wirklich liegen."""
         return self.share.root if self.share else self.media_dir
 

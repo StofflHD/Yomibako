@@ -1266,6 +1266,7 @@ def find_duplicates(request: Request, admin: Admin):
 
 
 class NasPlace(BaseModel):
+    kind: Literal["smb", "nfs"] = "smb"
     server: str = Field("", max_length=255)
     share: str = Field("", max_length=255)
     folder: str = Field("", max_length=1000)
@@ -1284,7 +1285,7 @@ def nas_settings(config: Config, body: NasPlace, enabled: bool = True) -> nas.Se
     if values["password"] is None:
         # Ein gespeichertes Passwort nie an einen anderen Server schicken.
         same = (body.server.strip(), body.username.strip()) == (saved.server, saved.username)
-        if saved.password and not same:
+        if body.kind == "smb" and saved.password and not same:
             raise HTTPException(400, "Bitte gib das Passwort noch einmal ein.")
         values["password"] = saved.password
     return nas.Settings(**{**values, "enabled": enabled}).checked()
@@ -1524,7 +1525,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     )
     saved = nas.load(config.nas_file)
     if saved.enabled:
-        config.share = nas.Share(saved)  # verbindet erst beim ersten Zugriff
+        config.share = nas.link(saved)  # verbindet erst beim ersten Zugriff
     app.state.config = config
     app.state.scanner = ScanWorker(config)
     app.state.duplicates = Finder(config, app.state.scanner.probe)

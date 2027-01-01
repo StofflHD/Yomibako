@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.20.0
+
+- NFS: Unter „Verwaltung → NAS“ geht neben SMB jetzt auch eine NFS-Freigabe (Version 3), ebenfalls direkt, nur lesend und ohne Einhängen.
+- Ganze Dateien kommen über SMB schneller an.
+
 ## 0.19.0
 
 - NAS im Browser einrichten: Unter „Verwaltung → NAS“ Adresse, Freigabe, Ordner und Zugangsdaten eintragen. Yomibako liest die SMB-Freigabe direkt und nur lesend, der Container muss nichts einhängen. Ein eingehängter Ordner geht weiterhin.
