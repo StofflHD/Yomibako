@@ -68,7 +68,7 @@ def test_delete_and_upload_again_keeps_progress(admin, library, cbz):
     book = admin.get("/api/admin/files", params={"path": "S"}).json()["entries"][0]
     admin.put(f"/api/books/{book['book_id']}/progress", json={"page": 1})
     assert admin.post("/api/admin/files/delete", json={"paths": ["S"]}).status_code == 204
-    assert list(library.upload_dir.iterdir()) == []
+    assert [p.name for p in library.upload_dir.iterdir()] == [".papierkorb"]
     assert "S" not in titles(admin)
     send(admin, "Solo.cbz", cbz, "S")
     assert admin.get("/api/home").json()["reading"][0]["page"] == 1

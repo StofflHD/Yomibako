@@ -7,7 +7,6 @@ Fortschritt, Lesezeichen und Reader-Einstellungen sicher erhalten bleiben.
 
 import json
 import os
-import shutil
 import sqlite3
 from pathlib import Path, PurePosixPath
 
@@ -194,6 +193,8 @@ def move(db: sqlite3.Connection, root: Path, paths: list[str], folder: str) -> N
 
 
 def relocate(db: sqlite3.Connection, root: Path, moves: list[tuple[str, str]]) -> None:
+    from . import trash  # baut selbst auf diesem Modul auf
+
     # Erst alles prüfen, damit nicht nur die Hälfte verschoben wird.
     targets = [target for _, target in moves]
     for target in targets:
@@ -204,6 +205,7 @@ def relocate(db: sqlite3.Connection, root: Path, moves: list[tuple[str, str]]) -
         # Scheitert danach die Datenbank, findet der nächste Scan die Bücher
         # über Größe und Änderungszeit wieder.
         os.rename(root / source, root / target)
+        trash.follow(root, source, target)
         touched = move_records(db, LOCAL + source, LOCAL + target)
         for series_id in touched:
             refresh_series(db, series_id)
@@ -265,13 +267,3 @@ def count_books(db: sqlite3.Connection, series_id: int) -> int:
 
 def has_books(db: sqlite3.Connection, series_id: int) -> bool:
     return count_books(db, series_id) > 0
-
-
-def delete(root: Path, paths: list[str]) -> None:
-    if not all(paths):
-        raise FileError(400, "Dieser Ordner lässt sich nicht löschen.")
-    for full in [resolve(root, p) for path in dict.fromkeys(paths) for p in with_parts(root, path)]:
-        if full.is_dir():
-            shutil.rmtree(full)
-        else:
-            full.unlink(missing_ok=True)

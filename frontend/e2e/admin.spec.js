@@ -64,7 +64,23 @@ test('Dateien verwalten', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Dieser Ordner ist leer')).toBeVisible();
 
-  // Das gelöschte Buch lässt sich in der Verwaltung endgültig entfernen.
+  // Aus dem Papierkorb zurückholen und dann wirklich löschen
+  await page.getByRole('link', { name: 'Papierkorb (1)' }).click();
+  const bin = page.getByRole('group', { name: 'Inhalt des Papierkorbs' });
+  await expect(bin.getByText('aus Ziel')).toBeVisible();
+  await bin.getByLabel('Neu.cbz').check();
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await expect(page.getByText('Der Papierkorb ist leer.')).toBeVisible();
+  await page.goto('/#/files?path=Ziel');
+  await page.getByLabel('Neu.cbz auswählen').check();
+  await page.getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('link', { name: 'Papierkorb (1)' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Papierkorb leeren' }).click();
+  await expect(page.getByText('Der Papierkorb ist leer.')).toBeVisible();
+
+  // Erst jetzt gilt das Buch als verschwunden und lässt sich endgültig entfernen.
   await page.getByRole('link', { name: 'Verwaltung' }).click();
   await page.getByText('Ein verschwundenes Buch').click();
   page.once('dialog', (dialog) => dialog.accept());

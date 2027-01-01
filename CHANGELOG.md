@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.24.0
+
+- Papierkorb: Gelöschte lokale Dateien bleiben 30 Tage liegen und lassen sich samt Lesestand wiederherstellen.
+
 ## 0.23.0
 
 - In der Verwaltung wählen, ob Serien das Cover von AniList oder das aus dem Buch zeigen.

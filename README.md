@@ -115,6 +115,8 @@ Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ord
 pct resize 120 rootfs +10G
 ```
 
+Gelöschtes liegt 30 Tage im **Papierkorb** und belegt so lange noch Platz. Beim Wiederherstellen kommen auch Lesestände und Lesezeichen zurück. Wer den Platz sofort braucht, leert ihn unter **Dateien → Papierkorb**.
+
 ### Einstellungen
 
 Alle Einstellungen stehen kommentiert in `/etc/yomibako.env`. Danach neu starten:

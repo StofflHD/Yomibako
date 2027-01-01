@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, nas, rar
+from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, nas, rar, trash
 from . import db as database
 from .access import allowed
 from .anilist import AniList, AniListError
@@ -1232,7 +1232,13 @@ def scan_status(request: Request, admin: Admin, db: Db, online: Online):
     broken = db.execute(
         "SELECT path, error FROM books WHERE error IS NOT NULL AND NOT missing ORDER BY path"
     )
-    missing = db.execute("SELECT id, path FROM books WHERE missing ORDER BY path")
+    # Was im Papierkorb liegt, ist nicht verschwunden und soll seinen Lesestand behalten.
+    bin_paths = [LOCAL + e["path"] for e in trash.entries(config.upload_dir)]
+    missing = [
+        r
+        for r in db.execute("SELECT id, path FROM books WHERE missing ORDER BY path")
+        if not any(files.inside(r["path"], p) for p in bin_paths)
+    ]
     return {
         **request.app.state.scanner.status,
         "media_online": online,
@@ -1403,7 +1409,12 @@ async def restore_upload(request: Request, admin: Admin):
 @api.get("/admin/files")
 def list_files(request: Request, admin: Admin, db: Db, path: str = ""):
     root = request.app.state.config.upload_dir
-    return {"path": path, "free": free_space(root), "entries": files.listing(db, root, path)}
+    return {
+        "path": path,
+        "free": free_space(root),
+        "trash": len(trash.entries(root)),
+        "entries": files.listing(db, root, path),
+    }
 
 
 @api.get("/admin/files/folders")
@@ -1463,10 +1474,37 @@ def delete_files(body: Selection, request: Request, admin: Admin, db: Db):
             for path, book in files.local_books(db).items()
             if any(files.inside(path, p) for p in body.paths)
         ]
-        files.delete(state.config.upload_dir, body.paths)
+        trash.put(db, state.config.upload_dir, body.paths)
         state.scanner.scan_local()
     for book_id in gone:
         state.rar_cache.forget(book_id)
+
+
+@api.get("/admin/trash")
+def show_trash(request: Request, admin: Admin):
+    entries = trash.listing(request.app.state.config.upload_dir)
+    return {"entries": entries, "size": sum(e["size"] for e in entries), "days": trash.DAYS}
+
+
+class TrashSelection(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000)
+
+
+@api.post("/admin/trash/restore", status_code=204)
+def restore_trash(body: TrashSelection, request: Request, admin: Admin, db: Db):
+    state = request.app.state
+    with state.scanner.local_lock:
+        try:
+            trash.restore(db, state.config.upload_dir, body.ids)
+        finally:
+            state.scanner.scan_local()  # auch was vor einem Fehler zurückkam
+
+
+@api.post("/admin/trash/delete", status_code=204)
+def empty_trash(body: TrashSelection, request: Request, admin: Admin):
+    state = request.app.state
+    with state.scanner.local_lock:
+        trash.remove(state.config.upload_dir, body.ids)
 
 
 class UploadCheck(BaseModel):

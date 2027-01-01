@@ -1,12 +1,10 @@
 # Roadmap
 
-Stand: Version 0.23.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.24.0. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 
-- [ ] **Papierkorb** für gelöschte lokale Dateien
-- [ ] **Lesefortschritt zu AniList übertragen**, standardmäßig aus
-- [ ] **OPDS und Mihon-Anbindung**, um in anderen Apps zu lesen
+Gerade nichts.
 
 ## Bewusst nicht geplant
 
@@ -17,4 +15,6 @@ Yomibako soll schlank bleiben: ein Dienst, eine SQLite-Datei, keine Telemetrie.
 - Kobo-Sync und E-Mail-Versand an Geräte
 - Herunterladen von Mangas aus dem Internet
 - Archive mit Passwort
+- Lesefortschritt zu AniList übertragen
+- OPDS und Anbindung an andere Apps wie Mihon
 - Schreibzugriff auf `/mnt/manga`

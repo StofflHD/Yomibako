@@ -16,6 +16,7 @@
   import Reader from './pages/Reader.svelte';
   import Series from './pages/Series.svelte';
   import Settings from './pages/Settings.svelte';
+  import Trash from './pages/Trash.svelte';
 
   let loading = $state(true);
   let failed = $state('');
@@ -43,7 +44,7 @@
   });
 
   const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, lists: Lists, offline: Offline, settings: Settings };
-  const adminPages = { files: Files, admin: Admin, metadata: Metadata };
+  const adminPages = { files: Files, trash: Trash, admin: Admin, metadata: Metadata };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
   const closed = $derived(guest && app.user.login_required && !app.offline);

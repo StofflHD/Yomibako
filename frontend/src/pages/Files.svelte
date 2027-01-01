@@ -1,9 +1,10 @@
 <script>
-  import { locale, t, tr } from '../lib/i18n.svelte.js';
+  import { t, tr } from '../lib/i18n.svelte.js';
   import { tick } from 'svelte';
   import { api } from '../lib/api.js';
   import FolderUpload from '../lib/FolderUpload.svelte';
   import { ARCHIVE, plan, readDrop } from '../lib/folder.js';
+  import { size } from '../lib/size.js';
   import { app, toast } from '../lib/state.svelte.js';
   import { addUploads, uploads } from '../lib/uploads.svelte.js';
 
@@ -63,7 +64,7 @@
 
     const total = items.reduce((sum, i) => sum + i.files.reduce((s, f) => s + f.file.size, 0), 0);
     const free = data?.free ?? Infinity;
-    if (total > free) return toast(t('Dafür ist nicht genug Platz: {0} nötig, {1} frei.', size(total), size(free)));
+    if (total > free) return toast(t('Dafür ist nicht genug Platz: {0} nötig, {1} frei.', size(total), size(free)) + (data.trash ? ` ${t('Den Papierkorb zu leeren schafft Platz.')}` : ''));
     const notes = [
       same && (same === 1 ? t('Ein Buch gibt es hier schon.') : t('{0} Bücher gibt es hier schon.', same)),
       skipped && t('{0} übersprungen.', count(skipped, t('andere Datei'), t('andere Dateien'))),
@@ -133,7 +134,10 @@
     try {
       if (type === 'folder') await api.post('/admin/files/folders', { parent: path, name });
       if (type === 'rename') await api.post('/admin/files/rename', { path: paths[0], name });
-      if (type === 'delete') await api.post('/admin/files/delete', { paths });
+      if (type === 'delete') {
+        await api.post('/admin/files/delete', { paths });
+        toast(t('In den Papierkorb gelegt.'));
+      }
       if (type === 'move') await move(paths, folder);
       dialog.close();
       if (type !== 'folder') selected = [];
@@ -148,15 +152,11 @@
     const chosen = entries.filter((e) => action.paths.includes(e.path));
     const books = chosen.reduce((sum, e) => sum + (e.type === 'folder' ? e.count : e.type === 'book' ? 1 : 0), 0);
     const what = chosen.length === 1 ? `„${chosen[0].name}“` : t('{0} Einträge', chosen.length);
-    return t('{0} endgültig vom Container löschen?{1}', what, books ? t(' Das betrifft {0}.', books === 1 ? t('ein Buch') : t('{0} Bücher', books)) : '');
+    return t('{0} in den Papierkorb legen?{1}', what, books ? t(' Das betrifft {0}.', books === 1 ? t('ein Buch') : t('{0} Bücher', books)) : '');
   });
   const titles = { folder: t('Neuer Ordner'), rename: t('Umbenennen'), move: t('Verschieben nach'), delete: t('Löschen') };
   const buttons = { folder: t('Anlegen'), rename: t('Umbenennen'), move: t('Verschieben'), delete: t('Löschen') };
 
-  const size = (bytes) =>
-    bytes >= 1e9
-      ? `${(bytes / 1e9).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`
-      : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.ceil(bytes / 1e3)} KB`;
   function details(entry) {
     if (entry.type === 'folder') return entry.count === 1 ? t('1 Buch') : t('{0} Bücher', entry.count);
     if (entry.type === 'other') return t('{0}, kein Buch', size(entry.size));
@@ -195,6 +195,7 @@
         <button class="primary" onclick={() => picker.click()}>{t('Dateien hochladen')}</button>
         {#if canPickFolders}<FolderUpload onupload={upload} />{/if}
         <button onclick={() => ask('folder')}>{t('Neuer Ordner')}</button>
+        {#if data.trash}<a class="button" href="#/trash">{t('Papierkorb ({0})', data.trash)}</a>{/if}
       {/if}
       <input
         bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label={t('Dateien zum Hochladen')}
@@ -269,6 +270,7 @@
       <h2 id="dialog-title">{titles[action.type]}</h2>
       {#if action.type === 'delete'}
         <p>{deleteText}</p>
+        <p class="muted">{t('Dort bleibt es 30 Tage und lässt sich wiederherstellen.')}</p>
       {:else if action.type === 'move'}
         <div class="folders" role="radiogroup" aria-label={t('Zielordner')}>
           {#each action.folders as folder (folder)}

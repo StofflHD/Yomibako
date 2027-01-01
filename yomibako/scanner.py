@@ -379,7 +379,10 @@ class ScanWorker:
 
     def scan_local(self, retry_broken: bool = False) -> dict:
         """Liest nur den lokalen Ordner ein, ohne auf das NAS zu warten."""
+        from . import trash  # baut über files selbst auf diesem Modul auf
+
         with self.local_lock:
+            trash.expire(self.config.upload_dir)
             db = database.connect(self.config.db_path)
             try:
                 return scan(db, self.config.upload_dir, retry_broken, local=True)

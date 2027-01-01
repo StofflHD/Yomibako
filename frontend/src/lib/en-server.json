@@ -133,5 +133,6 @@
   "Kein freier Port für die Verbindung zum NAS.": "No free port for the connection to the NAS.",
   "Das NAS hat die Verbindung getrennt.": "The NAS closed the connection.",
   "Unerwartet große Antwort vom NAS.": "Unexpectedly large answer from the NAS.",
-  "Der Ordner lässt sich nicht vollständig auflisten.": "The folder cannot be listed completely."
+  "Der Ordner lässt sich nicht vollständig auflisten.": "The folder cannot be listed completely.",
+  "Das liegt nicht mehr im Papierkorb.": "This is no longer in the trash."
 }
