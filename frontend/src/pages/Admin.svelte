@@ -5,6 +5,7 @@
   import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
   import Duplicates from '../lib/Duplicates.svelte';
+  import Nas from '../lib/Nas.svelte';
   import Metadata from '../lib/Metadata.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
@@ -107,6 +108,8 @@
       {/if}
       <p class="muted">Yomibako {scan.version}</p>
     </section>
+
+    <Nas onchange={loadScan} />
 
     {#if scan.untrusted_proxy}
       <section class="panel stack">

@@ -78,7 +78,16 @@ update
 
 `update --check` sieht nur nach, ob es eine neue Version gibt. Die Datenbank wird vorher nach `yomibako.db.vor-update` gesichert.
 
-### Manga-Ordner nachträglich einbinden
+### NAS im Browser einrichten
+
+Unter **Verwaltung → NAS** auf **Freigabe im Netzwerk (SMB)** stellen und Adresse, Freigabe, Ordner und Zugangsdaten eintragen. Yomibako liest die Freigabe selbst und nur lesend, auf dem Proxmox-Host ist nichts zu tun. Mit **Eingehängter Ordner** geht es jederzeit zurück.
+
+- Zeigen beide auf dieselben Mangas, bleiben Lesestände, Lesezeichen und Listen erhalten.
+- Am besten ein eigenes Konto am NAS anlegen, das nur diese Freigabe lesen darf. Das Passwort steht im Klartext in `/var/lib/yomibako/nas.json`, lesbar nur für den Dienst, und ist in den Sicherungen nicht enthalten.
+- CBR und CB7 müssen beim ersten Einlesen ganz übertragen werden. Bei vielen solchen Dateien dauert der erste Scan entsprechend länger.
+- NFS-Freigaben gehen nur über Proxmox, siehe nächster Abschnitt.
+
+### Manga-Ordner über Proxmox einbinden
 
 Auf dem Host, hier für Container `120`:
 

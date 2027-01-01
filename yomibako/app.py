@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict, replace
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 
@@ -18,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, rar
+from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, nas, rar
 from . import db as database
 from .access import allowed
 from .anilist import AniList, AniListError
@@ -1222,7 +1223,7 @@ def scan_status(request: Request, admin: Admin, db: Db, online: Online):
         "media_online": online,
         "untrusted_proxy": untrusted_proxy(request),
         "missing": [{"id": r["id"], "path": str(real_path(config, r["path"]))} for r in missing],
-        "media_dir": str(config.media_dir),
+        "media_dir": str(config.media),
         "upload_dir": str(config.upload_dir),
         "version": __version__,
         "broken": [
@@ -1259,6 +1260,66 @@ def show_duplicates(request: Request, admin: Admin, db: Db):
 @api.post("/admin/duplicates", status_code=202)
 def find_duplicates(request: Request, admin: Admin):
     request.app.state.duplicates.start()
+
+
+# --- NAS ---------------------------------------------------------------------
+
+
+class NasPlace(BaseModel):
+    server: str = Field("", max_length=255)
+    share: str = Field("", max_length=255)
+    folder: str = Field("", max_length=1000)
+    username: str = Field("", max_length=255)
+    # None: das gespeicherte Passwort weiter benutzen
+    password: str | None = Field(None, max_length=255)
+
+
+class NasChoice(NasPlace):
+    enabled: bool
+
+
+def nas_settings(config: Config, body: NasPlace, enabled: bool = True) -> nas.Settings:
+    saved = nas.load(config.nas_file)
+    values = body.model_dump()
+    if values["password"] is None:
+        # Ein gespeichertes Passwort nie an einen anderen Server schicken.
+        same = (body.server.strip(), body.username.strip()) == (saved.server, saved.username)
+        if saved.password and not same:
+            raise HTTPException(400, "Bitte gib das Passwort noch einmal ein.")
+        values["password"] = saved.password
+    return nas.Settings(**{**values, "enabled": enabled}).checked()
+
+
+@api.get("/admin/nas")
+def show_nas(request: Request, admin: Admin):
+    config = request.app.state.config
+    saved = asdict(nas.load(config.nas_file))
+    return {
+        **saved,
+        "password": bool(saved["password"]),
+        "media_dir": str(config.media_dir),
+    }
+
+
+@api.post("/admin/nas/folders")
+def nas_folders(body: NasPlace, request: Request, admin: Admin):
+    return nas.folders(nas_settings(request.app.state.config, body))
+
+
+@api.put("/admin/nas", status_code=204)
+def save_nas(body: NasChoice, request: Request, admin: Admin):
+    """Schaltet erst um, wenn die neue Freigabe wirklich lesbar ist."""
+    config, old = request.app.state.config, request.app.state.config.share
+    if body.enabled:
+        settings = nas_settings(config, body)
+        share = nas.connect(settings)
+    else:
+        settings, share = replace(nas.load(config.nas_file), enabled=False), None
+    nas.save(config.nas_file, settings)
+    config.share = share
+    request.app.state.scanner.move()
+    if old:
+        old.close()
 
 
 # --- Sicherung --------------------------------------------------------------
@@ -1461,6 +1522,9 @@ def create_app(config: Config | None = None) -> FastAPI:
     app = FastAPI(
         title="Yomibako", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
+    saved = nas.load(config.nas_file)
+    if saved.enabled:
+        config.share = nas.Share(saved)  # verbindet erst beim ersten Zugriff
     app.state.config = config
     app.state.scanner = ScanWorker(config)
     app.state.duplicates = Finder(config, app.state.scanner.probe)
@@ -1495,6 +1559,10 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.exception_handler(FileError)
     async def file_error(request: Request, exc: FileError):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(nas.NasError)
+    async def nas_error(request: Request, exc: nas.NasError):
         return JSONResponse({"detail": str(exc)}, exc.status)
 
     @app.exception_handler(BackupError)

@@ -14,7 +14,10 @@ import sys
 import tarfile
 import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
+
+from .nas import SmbPath, scandir
 
 RAR4 = b"Rar!\x1a\x07\x00"
 RAR5 = b"Rar!\x1a\x07\x01\x00"
@@ -33,7 +36,7 @@ class RarError(Exception):
 
 def archive_kind(path: Path) -> str | None:
     """„rar4“, „rar5“ oder „7z“; None bei allem anderen (Endung egal)."""
-    with open(path, "rb") as file:
+    with path.open("rb") as file:
         magic = file.read(8)
     for kind, start in (("rar5", RAR5), ("rar4", RAR4), ("7z", SEVEN_ZIP)):
         if magic.startswith(start):
@@ -43,7 +46,7 @@ def archive_kind(path: Path) -> str | None:
 
 def is_volume(path: Path) -> bool:
     """Ob die Datei Teil eines mehrteiligen Archivs ist. Der Name allein genügt nicht."""
-    with open(path, "rb") as file:
+    with path.open("rb") as file:
         head = file.read(64)
     if head.startswith(RAR4):
         return len(head) > 10 and bool(head[10] & 1)
@@ -81,12 +84,25 @@ def volumes(path: Path) -> list[Path]:
     """Alle Teile des Archivs; bei normalen Archiven nur die Datei selbst."""
     if not is_volume(path):
         return [path]
-    names = later_volumes(path.name, os.listdir(path.parent))
+    names = later_volumes(path.name, [e.name for e in scandir(path.parent)])
     pattern, first = (PART, 2) if PART.fullmatch(path.name) else (OLD_PART, 0)
     numbers = [int(pattern.fullmatch(n)[2]) for n in names]
     if not numbers or numbers != list(range(first, first + len(numbers))):
         raise RarError("Von diesem mehrteiligen Archiv fehlen Teile.")
     return [path, *(path.with_name(n) for n in names)]
+
+
+@contextmanager
+def local_copy(path, directory: Path):
+    """Die Werkzeuge brauchen eine echte Datei: Vom NAS wird das Archiv erst geholt."""
+    if not isinstance(path, SmbPath):
+        yield path
+        return
+    with tempfile.TemporaryDirectory(prefix="tmp-", dir=directory) as temp:
+        for part in volumes(path):
+            with part.open("rb") as source, open(Path(temp, part.name), "wb") as target:
+                shutil.copyfileobj(source, target, 1024 * 1024)
+        yield Path(temp, path.name)
 
 
 def _run(*args) -> bytes:

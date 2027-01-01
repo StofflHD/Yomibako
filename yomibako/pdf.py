@@ -12,6 +12,8 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from pypdfium2.raw import FPDF_ERR_PASSWORD, FPDF_PAGEOBJ_IMAGE
 
+from .nas import SmbPath
+
 # Breite der erzeugten Bilder in Pixeln. Gescannte Seiten behalten ihre eigene.
 MIN_WIDTH, DEFAULT_WIDTH, MAX_WIDTH = 1000, 1600, 2400
 MAX_PIXELS = 20_000_000  # sehr lange Streifen
@@ -27,7 +29,7 @@ class PdfError(Exception):
 def is_pdf(path: Path) -> bool:
     if not path.is_file():
         return False
-    with open(path, "rb") as file:
+    with path.open("rb") as file:
         return b"%PDF-" in file.read(1024)
 
 
@@ -37,9 +39,11 @@ def _document(path: Path):
     if not _lock.acquire(timeout=WAIT):
         raise PdfError("Gerade wird noch ein anderes PDF gelesen. Bitte versuch es erneut.")
     try:
-        document = None
+        document = file = None
         try:
-            document = pdfium.PdfDocument(path)
+            # Auch vom NAS liest PDFium nur die Stellen, die es braucht.
+            file = path.open("rb") if isinstance(path, SmbPath) else None
+            document = pdfium.PdfDocument(file or path)
             yield document
         except pdfium.PdfiumError as exc:
             if getattr(exc, "err_code", None) == FPDF_ERR_PASSWORD:
@@ -48,6 +52,8 @@ def _document(path: Path):
         finally:
             if document:
                 document.close()
+            if file:
+                file.close()
     finally:
         _lock.release()
 

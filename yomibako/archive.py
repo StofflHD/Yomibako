@@ -8,12 +8,14 @@ import shutil
 import threading
 import warnings
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
 
 from defusedxml import ElementTree
 from PIL import Image, ImageOps
 
 from . import pdf, rar
+from .nas import scandir
 
 ARCHIVE_TYPES = {".cbz", ".zip", ".cbr", ".rar", ".cb7", ".7z", ".pdf"}
 IMAGE_TYPES = {
@@ -74,26 +76,34 @@ class Book:
 
     def __init__(self, path: Path, kind: str):
         self.path, self.kind, self._zip, self._rar = path, kind, None, False
-        self._pdf = False
+        self._pdf, self._open = False, ExitStack()
 
     def __enter__(self):
         if self.kind == "zip":
             try:
                 self._rar = rar.archive_kind(self.path) is not None
+                if self._rar:
+                    # /var/tmp liegt auf der Platte, /tmp oft im knappen Arbeitsspeicher.
+                    copy = rar.local_copy(self.path, Path("/var/tmp"))
+                    self.path = self._open.enter_context(copy)
                 self._pdf = not self._rar and pdf.is_pdf(self.path)
                 if not self._rar and not self._pdf:
-                    self._zip = zipfile.ZipFile(self.path)
+                    file = self._open.enter_context(self.path.open("rb"))
+                    self._zip = self._open.enter_context(zipfile.ZipFile(file))
             except zipfile.BadZipFile as exc:
+                self._open.close()
                 raise BookError(
                     "Die Datei ist beschädigt oder kein CBZ, CBR, CB7 oder PDF."
                 ) from exc
+            except rar.RarError as exc:
+                raise BookError(str(exc)) from exc
             except (zipfile.LargeZipFile, OSError, ValueError, NotImplementedError) as exc:
+                self._open.close()
                 raise BookError(f"Archiv nicht lesbar: {exc}") from exc
         return self
 
     def __exit__(self, *_):
-        if self._zip:
-            self._zip.close()
+        self._open.close()
 
     def pages(self) -> list[str]:
         if self._zip:
@@ -104,7 +114,7 @@ class Book:
             return [f"{n}.jpg" for n in range(1, self._from_pdf(pdf.page_count) + 1)]
         else:
             try:
-                names = [e.name for e in os.scandir(self.path) if e.is_file(follow_symlinks=False)]
+                names = [e.name for e in scandir(self.path) if e.is_file(follow_symlinks=False)]
             except OSError as exc:
                 raise BookError(f"Ordner nicht lesbar: {exc}") from exc
         return sorted(filter(is_image, names), key=page_key)
@@ -180,7 +190,7 @@ class Book:
                     with self._zip.open(name) as raw, _open_image(raw) as image:
                         result.append(list(image.size))
                 else:
-                    with _open_image(self.path / name) as image:
+                    with (self.path / name).open("rb") as raw, _open_image(raw) as image:
                         result.append(list(image.size))
             except Exception:
                 result.append([0, 0])
@@ -225,7 +235,8 @@ class RarCache:
         self._make_room(needed)
         partial = target.with_name(f"neu-{target.name}")
         try:
-            count = rar.extract(path, partial, is_image, page_key, self.limit)
+            with rar.local_copy(path, self.directory) as file:
+                count = rar.extract(file, partial, is_image, page_key, self.limit)
             if count != expected:
                 raise BookError("Das Archiv ist unvollständig lesbar.")
             partial.rename(target)

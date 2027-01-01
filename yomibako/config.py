@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .nas import Share, SmbPath
+
 
 def _env(name: str, default: str) -> str:
     return os.environ.get(f"YOMIBAKO_{name}", "").strip() or default
@@ -27,6 +29,18 @@ class Config:
     anilist_url: str = field(
         default_factory=lambda: _env("ANILIST_URL", "https://graphql.anilist.co")
     )
+
+    # Im Browser eingerichtete Freigabe; ohne sie gilt media_dir
+    share: Share | None = None
+
+    @property
+    def media(self) -> Path | SmbPath:
+        """Wo die Mangas wirklich liegen."""
+        return self.share.root if self.share else self.media_dir
+
+    @property
+    def nas_file(self) -> Path:
+        return self.data_dir / "nas.json"
 
     @property
     def upload_dir(self) -> Path:

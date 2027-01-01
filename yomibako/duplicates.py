@@ -5,7 +5,6 @@ bis Ende. Ganz zu lesen würde bei großen Sammlungen Stunden dauern.
 """
 
 import logging
-import os
 import threading
 import time
 from collections import defaultdict
@@ -23,8 +22,8 @@ SAMPLES, CHUNK = 16, 64 * 1024
 
 def fingerprint(path: Path) -> bytes:
     digest = blake2b()
-    with open(path, "rb") as file:
-        size = os.fstat(file.fileno()).st_size
+    with path.open("rb") as file:
+        size = file.seek(0, 2)
         digest.update(str(size).encode())
         for n in range(SAMPLES):
             file.seek(max(0, size - CHUNK) * n // (SAMPLES - 1))
@@ -82,7 +81,7 @@ class Finder:
                 if not self.probe.online(OPEN_WAIT):
                     raise RuntimeError("Der Medienordner antwortet nicht. Ist das NAS an?")
                 try:
-                    self._known[key] = fingerprint(self.config.media_dir / book["path"])
+                    self._known[key] = fingerprint(self.config.media / book["path"])
                 except OSError as exc:
                     log.warning("Datei nicht lesbar: %s (%s)", book["path"], exc)
             if value := self._known.get(key):
@@ -120,7 +119,7 @@ class Finder:
                     if row:
                         files.append(
                             {
-                                "path": str(self.config.media_dir / path),
+                                "path": str(self.config.media / path),
                                 "size": row["size"] if row["kind"] == "zip" else None,
                                 "used": bool(row["used"]),
                             }

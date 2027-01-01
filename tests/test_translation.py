@@ -29,7 +29,9 @@ def messages():
                         yield f"{file.name}: {text}", text
             elif isinstance(node, ast.Dict):
                 for key, value in zip(node.keys, node.values, strict=True):
-                    if text_of(key) == "detail" and (text := text_of(value)):
+                    # Auch Tabellen „Fehlernummer: Meldung“
+                    listed = isinstance(getattr(key, "value", None), int)
+                    if (listed or text_of(key) == "detail") and (text := text_of(value)):
                         yield f"{file.name}: {text}", text
 
 

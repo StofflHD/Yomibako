@@ -5,10 +5,11 @@ Deshalb schaut ein eigener Thread nach. Geprüft wird nur bei Bedarf, damit
 ein NAS schlafen kann, solange niemand liest.
 """
 
-import os
 import threading
 import time
 from pathlib import Path
+
+from .nas import scandir
 
 MAX_AGE = 15  # Sekunden, die ein Ergebnis gilt
 LIST_WAIT = 2  # so lange wartet eine Übersicht höchstens
@@ -39,6 +40,13 @@ class Probe:
             self._online = False
         return bool(self._online)
 
+    def move(self, root) -> None:
+        """Ab jetzt einen anderen Ordner prüfen."""
+        with self._lock:
+            self.root, self._thread = root, None
+            self._online = None
+        self.forget()
+
     def forget(self) -> None:
         """Beim nächsten Mal neu nachsehen, statt das letzte Ergebnis zu nehmen."""
         self._checked = float("-inf")
@@ -57,7 +65,6 @@ class Probe:
     def _look(self) -> bool:
         try:
             # Ein leerer Ordner heißt fast immer: Freigabe nicht eingehängt.
-            with os.scandir(self.root) as entries:
-                return any(True for _ in entries)
+            return bool(scandir(self.root))
         except OSError:
             return False

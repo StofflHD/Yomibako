@@ -181,7 +181,7 @@ pick_template() {
 ask_media() {
   echo -e "\n  Ordner mit deinen Mangas auf diesem Proxmox-Host. Yomibako darf ihn nur lesen."
   echo "  NAS-Freigaben aus Proxmox liegen meist unter /mnt/pve/<Name>."
-  ask YB_MEDIA "Manga-Ordner (leer = später einbinden)" ""
+  ask YB_MEDIA "Manga-Ordner (leer = später im Browser einrichten)" ""
   [[ -n $YB_MEDIA ]] || return 0
   [[ $YB_MEDIA == /* ]] || die "Bitte den vollständigen Pfad angeben, z. B. /tank/manga"
   [[ $YB_MEDIA != *,* ]] || die "Der Pfad darf kein Komma enthalten (Einschränkung von Proxmox)"
@@ -327,7 +327,7 @@ do_install() {
   echo -e "\n${BD}Zusammenfassung${CL}
   Container     $CTID ($YB_HOSTNAME), 1 CPU, 512 MB RAM, 4 GB auf $YB_ROOTFS_STORAGE
   Netzwerk      $YB_BRIDGE, $YB_NET${YB_GW:+, Gateway $YB_GW}
-  Manga-Ordner  ${YB_MEDIA:-später einbinden}
+  Manga-Ordner  ${YB_MEDIA:-später einrichten}
   Anmeldung     $YB_USER\n"
   confirm "Installation starten?" || die "Abgebrochen"
   echo
@@ -351,7 +351,8 @@ do_install() {
     echo -e "  Admin-Anmeldung: ${BD}$YB_USER${CL} mit deinem Passwort"
   fi
   if [[ -z $YB_MEDIA ]]; then
-    echo "  Mangas einbinden: pct set $CTID -mp0 /pfad/auf/dem/host,mp=/mnt/manga,ro=1 && pct reboot $CTID"
+    echo "  NAS einrichten:   im Browser unter Verwaltung → NAS"
+    echo "  Oder Host-Ordner: pct set $CTID -mp0 /pfad/auf/dem/host,mp=/mnt/manga,ro=1 && pct reboot $CTID"
   fi
   echo "  Aktualisieren:   pct exec $CTID -- update"
   echo "  Einstellungen:   pct exec $CTID -- nano /etc/yomibako.env"

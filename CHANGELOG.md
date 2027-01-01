@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.19.0
+
+- NAS im Browser einrichten: Unter „Verwaltung → NAS“ Adresse, Freigabe, Ordner und Zugangsdaten eintragen. Yomibako liest die SMB-Freigabe direkt und nur lesend, der Container muss nichts einhängen. Ein eingehängter Ordner geht weiterhin.
+
 ## 0.18.0
 
 - Kleinere Bilder: im Reader unter „Ansicht“ je Gerät einschaltbar, gilt auch beim Offline-Speichern

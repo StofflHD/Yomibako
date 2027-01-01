@@ -11,7 +11,6 @@ Regeln:
 
 import json
 import logging
-import os
 import sqlite3
 import threading
 import time
@@ -35,6 +34,7 @@ from .archive import (
     natural_key,
 )
 from .config import Config
+from .nas import SmbPath, scandir, skipped
 from .probe import Probe
 from .shelves import LOCAL, arrange
 
@@ -50,7 +50,15 @@ class Found:
 
     @property
     def fingerprint(self):
-        return self.kind, self.size, self.mtime
+        return stamp(self.kind, self.size, self.mtime)
+
+
+def stamp(kind: str, size: int, mtime: int) -> tuple:
+    """Woran eine unveränderte Datei zu erkennen ist, auch nach einem Wechsel des Zugangs.
+
+    Über SMB kommen Zeiten nur auf Mikrosekunden genau an.
+    """
+    return kind, size, mtime // 1000
 
 
 def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
@@ -61,25 +69,24 @@ def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
     def visit(directory: Path, rel: str) -> bool:
         images, has_books, subdirs = 0, False, []
         try:
-            entries = list(os.scandir(directory))
+            entries = scandir(directory)
         except OSError as exc:
             log.warning("Ordner nicht lesbar: %s (%s)", directory, exc)
             failed.append(rel)
             return False
         parts = [e.name for e in entries if rar.is_later_name(e.name)]
         for entry in entries:
-            # „@eaDir“ und ähnliche Verwaltungsordner von NAS-Systemen überspringen
-            if entry.name.startswith((".", "@", "#recycle")) or entry.name == "__MACOSX":
+            if skipped(entry.name):
                 continue
             child = f"{rel}/{entry.name}" if rel else entry.name
             try:
                 child.encode()  # nicht als UTF-8 darstellbare Namen
                 if entry.is_dir(follow_symlinks=False):
-                    subdirs.append((Path(entry.path), child))
+                    subdirs.append((directory / entry.name, child))
                 elif not entry.is_file(follow_symlinks=False):
                     continue
                 elif PurePosixPath(entry.name).suffix.lower() in ARCHIVE_TYPES:
-                    path = Path(entry.path)
+                    path = directory / entry.name
                     if rar.is_later_name(entry.name) and rar.is_volume(path):
                         continue  # gehört zum ersten Teil
                     stats = [entry.stat()]
@@ -123,7 +130,7 @@ def is_local(path: str) -> bool:
 def real_path(config: Config, path: str) -> Path:
     if is_local(path):
         return config.upload_dir / path.removeprefix(LOCAL)
-    return config.media_dir / path
+    return config.media / path
 
 
 def scan(
@@ -176,7 +183,7 @@ def scan(
 
     for path in sorted(found, key=natural_key):
         item, row = found[path], known.get(path)
-        unchanged = row and (row["kind"], row["size"], row["mtime"]) == item.fingerprint
+        unchanged = row and stamp(row["kind"], row["size"], row["mtime"]) == item.fingerprint
         if unchanged and not (retry_broken and row["error"]):
             if row["missing"]:
                 with db:
@@ -186,6 +193,9 @@ def scan(
             continue
         old = row or renamed.get(path)
         content = inspect(root / path.removeprefix(prefix), item.kind)
+        if content["error"] and not root.is_dir():
+            # Verbindung weg: Das Buch ist nicht kaputt, es kommt beim nächsten Scan dran.
+            raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
         with db:
             # Wurde der ganze Serienordner umbenannt, behält die Serie ihre
             # Identität und damit die Reader-Einstellungen.
@@ -244,7 +254,7 @@ def match_renames(new: list[Found], gone: dict[str, sqlite3.Row]) -> dict[str, s
     """Ordnet neue Pfade verschwundenen Büchern zu, wenn das eindeutig ist."""
     by_print = defaultdict(list)
     for row in gone.values():
-        by_print[row["kind"], row["size"], row["mtime"]].append(row)
+        by_print[stamp(row["kind"], row["size"], row["mtime"])].append(row)
     counts = Counter(f.fingerprint for f in new)
     return {
         f.path: by_print[f.fingerprint][0]
@@ -342,9 +352,10 @@ class ScanWorker:
         self.local_lock = threading.RLock()
         self.media_lock = threading.Lock()
         # Meldet sich das NAS zurück, gleich nachsehen, was sich geändert hat.
-        self.probe = Probe(config.media_dir, on_return=self.trigger)
+        self.probe = Probe(config.media, on_return=self.trigger)
         self._media_scan: threading.Thread | None = None
         self._media_result: dict | Exception | None = None
+        self._media_root = None
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="scanner", daemon=True)
 
@@ -361,6 +372,11 @@ class ScanWorker:
         self.status = {**self.status, "running": True}
         self._wake.set()
 
+    def move(self) -> None:
+        """Der Medienordner liegt jetzt woanders."""
+        self.probe.move(self.config.media)
+        self.trigger()
+
     def scan_local(self, retry_broken: bool = False) -> dict:
         """Liest nur den lokalen Ordner ein, ohne auf das NAS zu warten."""
         with self.local_lock:
@@ -373,31 +389,41 @@ class ScanWorker:
     def _scan_media(self, retry_broken: bool) -> dict:
         """Scannt das NAS in einem eigenen Thread und gibt auf, wenn es hängt."""
         silent = RuntimeError("Der Medienordner antwortet nicht. Ist das NAS an?")
+
+        def wait() -> None:
+            while self._media_scan and self._media_scan.is_alive():
+                self._media_scan.join(1)
+                if self._media_scan.is_alive() and (self._stop.is_set() or self.probe.hanging()):
+                    raise silent
+
+        root = self.config.media
+        if self._media_root != root:
+            wait()  # Der laufende Scan gilt noch dem vorigen Ordner.
         if not (self._media_scan and self._media_scan.is_alive()):
             if self.probe.hanging():
                 raise silent
+            self._media_root = root
             self._media_scan = threading.Thread(
-                target=self._media_run, args=(retry_broken,), name="nas-scan", daemon=True
+                target=self._media_run, args=(root, retry_broken), name="nas-scan", daemon=True
             )
             self._media_scan.start()
-        while self._media_scan.is_alive():
-            self._media_scan.join(1)
-            if self._media_scan.is_alive() and (self._stop.is_set() or self.probe.hanging()):
-                raise silent
+        wait()
         if isinstance(self._media_result, Exception):
             raise self._media_result
         return self._media_result
 
-    def _media_run(self, retry_broken: bool) -> None:
+    def _media_run(self, root, retry_broken: bool) -> None:
         with self.media_lock:
             db = database.connect(self.config.db_path)
             try:
-                self._media_result = scan(db, self.config.media_dir, retry_broken)
+                self._media_result = scan(db, root, retry_broken)
                 self.probe.forget()
             except Exception as exc:
                 self._media_result = exc
             finally:
                 db.close()
+                if isinstance(root, SmbPath) and root.share is not self.config.share:
+                    root.share.close()  # inzwischen umgestellt
 
     @contextmanager
     def paused(self):

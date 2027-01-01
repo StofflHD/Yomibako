@@ -285,3 +285,43 @@ test('Doppelte Dateien suchen', async ({ page }) => {
   await panel.getByRole('button', { name: 'Auf dem NAS suchen' }).click();
   await expect(panel.getByText('Nichts doppelt.')).toBeVisible();
 });
+
+test('Mangas direkt vom NAS lesen', async ({ page, baseURL }) => {
+  test.skip(!fs.existsSync('/usr/sbin/smbd'), 'braucht Samba');
+  const address = `127.0.0.1:${Number(new URL(baseURL).port) + 2}`;
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'NAS', exact: true });
+  await panel.getByLabel('Freigabe im Netzwerk (SMB)').check();
+  // Ein eingefügter Windows-Pfad verteilt sich auf die Felder.
+  await panel.getByLabel('Adresse des NAS').fill(`\\\\${address}\\manga`);
+  await panel.getByLabel('Benutzername am NAS').fill('root');
+  await expect(panel.getByLabel('Freigabe', { exact: true })).toHaveValue('manga');
+  await panel.getByLabel('Passwort am NAS').fill('falsch');
+  await panel.getByRole('button', { name: 'Verbinden und speichern' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Benutzername oder Passwort stimmt nicht.');
+  await panel.getByLabel('Passwort am NAS').fill('nas-geheim');
+  await panel.getByRole('button', { name: 'Durchsuchen' }).click();
+  await panel.getByRole('button', { name: 'Comics' }).click();
+  await expect(panel.getByRole('button', { name: 'Vom NAS' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Verbinden und speichern' }).click();
+  await expect(page.getByText(`//${address}/manga/Comics`)).toBeVisible();
+  await expect(panel.getByLabel('Passwort am NAS')).toHaveAttribute('placeholder', 'unverändert');
+
+  await expect(async () => {
+    await page.goto('/#/');
+    await page.goto('/#/library');
+    await page.getByRole('link', { name: 'Vom NAS' }).click({ timeout: 1000 });
+  }).toPass();
+  await page.locator('a.book', { hasText: 'Band 1' }).click();
+  await expect.poll(() => page.getByAltText('Seite 1', { exact: true }).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+
+  await page.goto('/#/admin');
+  await panel.getByLabel('Eingehängter Ordner').check();
+  await panel.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText(`//${address}/manga/Comics`)).toHaveCount(0);
+  await expect(async () => {
+    await page.goto('/#/');
+    await page.goto('/#/library');
+    await expect(page.getByRole('link', { name: 'Bergwacht' })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+});

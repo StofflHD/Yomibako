@@ -109,5 +109,18 @@
   "Sport": "Sports",
   "Die Liste braucht einen Namen.": "The list needs a name.",
   "Diese Leseliste gibt es nicht (mehr).": "This reading list does not exist (any more).",
-  "Das Bild ist zu groß. Erlaubt sind 20 MB.": "The image is too large. The limit is 20 MB."
+  "Das Bild ist zu groß. Erlaubt sind 20 MB.": "The image is too large. The limit is 20 MB.",
+  "Bitte gib die Adresse des NAS an, etwa 192.168.1.20.": "Please enter the address of the NAS, for example 192.168.1.20.",
+  "Bitte gib den Namen der Freigabe an, ohne Schrägstriche.": "Please enter the name of the share, without slashes.",
+  "Dieser Ordnername ist nicht möglich.": "This folder name is not possible.",
+  "Dieser Ordner ist leer.": "This folder is empty.",
+  "Benutzername oder Passwort stimmt nicht.": "Wrong username or password.",
+  "Dieses Konto darf sich am NAS nicht anmelden.": "This account is not allowed to sign in to the NAS.",
+  "Dieses Konto darf den Ordner auf dem NAS nicht lesen.": "This account is not allowed to read the folder on the NAS.",
+  "Diese Freigabe gibt es auf dem NAS nicht.": "This share does not exist on the NAS.",
+  "Diesen Ordner gibt es in der Freigabe nicht.": "This folder does not exist in the share.",
+  "Das NAS kennt diesen Benutzer nicht.": "The NAS does not know this user.",
+  "Das NAS ist nicht erreichbar. {0}": "The NAS cannot be reached. {0}",
+  "Bitte gib das Passwort noch einmal ein.": "Please enter the password again.",
+  "Das NAS wird nur gelesen.": "The NAS is only ever read."
 }
