@@ -1,4 +1,6 @@
-"""Startet für Tests einen eigenen NFS-Server (NFS-Ganesha), der wie ein NAS nur Ports unter 1024 annimmt.
+"""Startet für Tests einen eigenen NFS-Server (NFS-Ganesha).
+
+Wie ein NAS nimmt er nur Absender-Ports unter 1024 an, sofern die Tests welche haben dürfen.
 
 Braucht root und rpcbind. Auch von Hand benutzbar, etwa für die Browser-Tests:
     python tests/ganesha.py ORDNER
@@ -63,7 +65,8 @@ class Ganesha(Process):
             "NFS_KRB5 { Active_krb5=false; }\n"
             f'EXPORT {{ Export_Id=1; Path="{folder}"; Pseudo=/manga; Access_Type=NONE;'
             " Attr_Expiration_Time=0;"
-            f" Squash={squash}; SecType=sys; Protocols=3; Transports=TCP; PrivilegedPort={str(low_ports()).lower()};"
+            f" Squash={squash}; SecType=sys; Protocols=3; Transports=TCP;"
+            f" PrivilegedPort={str(low_ports()).lower()};"
             f" CLIENT {{ Clients={clients}; Access_Type=RO; }} FSAL {{ Name=VFS; }} }}\n"
         )
         self.command = ["ganesha.nfsd", "-F", "-f", str(config), "-N", "EVENT"]
