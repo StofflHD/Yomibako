@@ -1,6 +1,7 @@
 """HTTP-Schnittstelle und Auslieferung der Weboberfläche."""
 
 import json
+import logging
 import mimetypes
 import os
 import sqlite3
@@ -31,6 +32,7 @@ from . import (
     gaps,
     lists,
     nas,
+    options,
     rar,
     trash,
 )
@@ -61,6 +63,7 @@ CSP = (
     " object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 
+log = logging.getLogger("yomibako")
 api = APIRouter(prefix="/api")
 
 
@@ -1399,6 +1402,41 @@ def save_nas(body: NasChoice, request: Request, admin: Admin):
         old.close()
 
 
+# --- Server-Einstellungen ----------------------------------------------------
+
+
+class OptionChanges(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    media_dir: str = Field("", max_length=1000)
+    upload_dir: str = Field("", max_length=1000)
+    backup_copy_dir: str = Field("", max_length=1000)
+    host: str = Field("", max_length=45)
+    port: int = Field(8080, ge=1, le=65535)
+    scan_interval: float = Field(5, ge=0, le=10080, allow_inf_nan=False)
+    cache_mb: int = Field(1024, ge=100, le=1_000_000)
+    session_days: int = Field(30, ge=1, le=3650)
+    trusted_proxies: str = Field("", max_length=1000)
+
+
+@api.get("/admin/options")
+def show_options(request: Request, admin: Admin):
+    config = request.app.state.config
+    values = options.current(config)
+    return {
+        "values": {**values, "data_dir": str(config.data_dir)},
+        "env": config.base or values,
+        "started": request.app.state.started,
+    }
+
+
+@api.patch("/admin/options", status_code=204)
+def save_options(body: OptionChanges, request: Request, admin: Admin):
+    """Speichert und startet neu; die Antwort geht vorher noch hinaus."""
+    options.save(request.app.state.config, body.model_dump(exclude_unset=True))
+    request.app.state.restart()
+
+
 # --- Sicherung --------------------------------------------------------------
 
 
@@ -1620,7 +1658,11 @@ def create_app(config: Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         database.migrate(config.db_path)
-        config.upload_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            config.upload_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            # Die Verwaltung muss erreichbar bleiben, um das zu beheben.
+            log.warning("Ordner für Uploads: %s", exc)
         remove_leftovers(config.upload_dir)
         app.state.scanner.start()
         app.state.backups.start()
@@ -1635,6 +1677,8 @@ def create_app(config: Config | None = None) -> FastAPI:
     if saved.enabled:
         config.share = nas.link(saved)  # verbindet erst beim ersten Zugriff
     app.state.config = config
+    app.state.started = time.time()
+    app.state.restart = lambda: None  # setzt der Server ein, siehe cli.py
     app.state.scanner = ScanWorker(config)
     app.state.duplicates = Finder(config, app.state.scanner.probe)
     app.state.backups = BackupWorker(config)
@@ -1664,6 +1708,10 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.exception_handler(BookError)
     async def book_error(request: Request, exc: BookError):
+        return JSONResponse({"detail": str(exc)}, 422)
+
+    @app.exception_handler(options.OptionError)
+    async def option_error(request: Request, exc: options.OptionError):
         return JSONResponse({"detail": str(exc)}, 422)
 
     @app.exception_handler(FileError)

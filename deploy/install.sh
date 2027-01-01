@@ -105,4 +105,4 @@ fi
 if ! runuser -u yomibako -- test -r "$YOMIBAKO_MEDIA_DIR"; then
   echo "Achtung: $YOMIBAKO_MEDIA_DIR fehlt oder ist für den Benutzer yomibako nicht lesbar." >&2
 fi
-echo "Fertig: http://$(hostname -I | awk '{print $1}'):$YOMIBAKO_PORT"
+echo "Fertig: http://$(hostname -I | awk '{print $1}'):$(/usr/local/bin/yomibako address | sed 's/.*://')"

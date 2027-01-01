@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.29.0
+
+- Server-Einstellungen in der Verwaltung: Alle Werte aus `/etc/yomibako.env` anzeigen und im Browser ändern. Yomibako startet dabei selbst neu. Nur der Datenordner bleibt der `.env` vorbehalten.
+- Ein neuer Reverse Proxy lässt sich mit einem Knopf eintragen.
+- `yomibako settings-reset` verwirft die Änderungen, falls Yomibako danach nicht mehr erreichbar ist.
+
 ## 0.28.0
 
 - Die Startseite zeigt die neuesten Mangas und Comics in zwei Zeilen untereinander statt in Spalten.

@@ -452,3 +452,26 @@ test('Leserichtung einer Serie festlegen', async ({ page }) => {
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('Gespeichert.')).toBeVisible();
 });
+
+test('Server-Einstellungen ändern', async ({ page }) => {
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Server-Einstellungen' });
+  const minutes = panel.getByRole('spinbutton', { name: 'Minuten zwischen zwei Scans' });
+  const save = panel.getByRole('button', { name: 'Speichern und neu starten' });
+  await expect(minutes).toHaveValue('5');
+  await expect(panel.getByLabel('Datenordner')).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await panel.getByRole('textbox', { name: 'Zweiter Ort für Sicherungen' }).fill('/gibt/es/nicht');
+  await save.click();
+  await expect(panel.getByRole('alert')).toContainText('/gibt/es/nicht gibt es im Container nicht');
+  await panel.getByRole('textbox', { name: 'Zweiter Ort für Sicherungen' }).fill('');
+  await minutes.fill('15');
+  await save.click();
+  await expect(page.getByText('Gespeichert. Yomibako ist neu gestartet.')).toBeVisible({ timeout: 20000 });
+  await expect(minutes).toHaveValue('15');
+  await expect(panel.getByText('In der .env: 5')).toBeVisible();
+  await panel.getByRole('button', { name: 'Minuten zwischen zwei Scans auf den Wert der .env setzen' }).click();
+  await save.click();
+  await expect(panel.getByText('In der .env:')).toHaveCount(0);
+  await expect(save).toBeDisabled({ timeout: 20000 });
+});

@@ -83,15 +83,9 @@ http:
 
 ## 3. Yomibako den Proxy nennen
 
-Im Yomibako-Container, mit der IP deines Proxys:
-
-```bash
-sed -i 's/^YOMIBAKO_TRUSTED_PROXIES=.*/YOMIBAKO_TRUSTED_PROXIES=192.168.1.20/' /etc/yomibako.env && systemctl restart yomibako
-```
+Öffne Yomibako über den Proxy, melde dich als Admin an und tippe unter **Verwaltung → Server-Einstellungen** auf **Proxy eintragen**. Die richtige Adresse steht schon da. Von Hand geht es dort im Feld **Vertraute Proxys**.
 
 Erst damit zählt die Login-Bremse pro Gerät statt für alle gemeinsam, und Cookies werden bei HTTPS als sicher markiert. Mehrere Adressen trennst du mit Komma, Netze wie `192.168.1.0/24` gehen auch. Trage nur Proxys ein: Wer hier steht, darf die Adresse der Besucher vorgeben.
-
-Hast du den Schritt vergessen, zeigt dir die Verwaltung den fertigen Befehl mit der richtigen Adresse an.
 
 ## Gut zu wissen
 

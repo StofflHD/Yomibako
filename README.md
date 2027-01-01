@@ -26,7 +26,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 
 Unterstützt werden CBZ, CBR, CB7, ZIP, RAR (Version 4 und 5), 7Z, PDF und Bildordner mit JPG, PNG, WebP, GIF oder AVIF. Mehrteilige RAR-Archive (`.part1.rar` oder `.r00`) erscheinen als ein Buch.
 
-CBR- und CB7-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (`YOMIBAKO_CACHE_MB`). PDF-Seiten zeichnet der Server beim Lesen als Bild; gescannte Seiten behalten ihre Auflösung. Dateien mit Passwort gehen nicht.
+CBR- und CB7-Dateien werden beim ersten Öffnen einmal entpackt und zwischengespeichert, höchstens 1 GB (einstellbar). PDF-Seiten zeichnet der Server beim Lesen als Bild; gescannte Seiten behalten ihre Auflösung. Dateien mit Passwort gehen nicht.
 
 ## Ordnerstruktur
 
@@ -170,6 +170,18 @@ Unter **Cover der Serien** stellst du dort für alle Serien ein, ob das Cover vo
 
 Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
 
+### Server-Einstellungen
+
+Unter **Verwaltung → Server-Einstellungen** stehen alle Werte aus `/etc/yomibako.env`: Ordner, Scan-Abstand, Platz für entpackte Bücher, Abmeldefrist, vertraute Proxys, Adresse und Port. Yomibako prüft neue Werte und startet beim Speichern kurz neu.
+
+Was du dort änderst, liegt in `/var/lib/yomibako/settings.json` und geht der `.env` vor. Die Datei `.env` selbst bleibt unverändert. Nur der Datenordner lässt sich im Browser nicht ändern, weil dort auch diese Einstellungen liegen. In Sicherungen sind die Server-Einstellungen nicht enthalten.
+
+Erreichst du Yomibako nach einer Änderung nicht mehr, gilt so wieder die `.env`, im Container:
+
+```bash
+yomibako settings-reset && systemctl restart yomibako
+```
+
 ### Sichern
 
 Yomibako sichert Lesestände, Lesezeichen und Konten jeden Tag selbst und behält 14 Tage. Unter **Verwaltung → Sicherung** kannst du Sicherungen herunterladen, von Hand anlegen und wiederherstellen, auch in einem frisch installierten Container. Hochgeladene Bücher sind nicht enthalten.
@@ -180,19 +192,13 @@ Die Sicherungen liegen in `/var/lib/yomibako/backups`, also im selben Container.
 pct set 120 -mp1 /pfad/auf/dem/host/yomibako-backup,mp=/mnt/backup && pct reboot 120
 ```
 
-Danach im Container:
-
-```bash
-echo 'YOMIBAKO_BACKUP_COPY_DIR=/mnt/backup' >> /etc/yomibako.env && systemctl restart yomibako
-```
-
 In unprivilegierten Containern sind Benutzer-IDs um 100000 verschoben. So darf Yomibako in den Ordner schreiben, auf dem Host:
 
 ```bash
 chown $((100000 + $(pct exec 120 -- id -u yomibako))) /pfad/auf/dem/host/yomibako-backup
 ```
 
-Klappt die Kopie nicht, steht der Grund in der Verwaltung.
+Danach `/mnt/backup` unter **Verwaltung → Server-Einstellungen → Zweiter Ort für Sicherungen** eintragen. Klappt die Kopie nicht, steht der Grund in der Verwaltung.
 
 Alles zusammen, auch die hochgeladenen Bücher, sichert Proxmox selbst mit `vzdump` oder den Backup-Jobs der Weboberfläche.
 

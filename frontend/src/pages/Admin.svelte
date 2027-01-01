@@ -7,6 +7,7 @@
   import Duplicates from '../lib/Duplicates.svelte';
   import Nas from '../lib/Nas.svelte';
   import Metadata from '../lib/Metadata.svelte';
+  import Options from '../lib/Options.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
   let users = $state([]);
@@ -111,13 +112,7 @@
 
     <Nas onchange={loadScan} />
 
-    {#if scan.untrusted_proxy}
-      <section class="panel stack">
-        <h2>{t('Reverse Proxy eintragen')}</h2>
-        <p>{t('Du greifst über den Proxy {0} zu, aber Yomibako vertraut ihm noch nicht. Führe im Container aus:', scan.untrusted_proxy)}</p>
-        <code class="command">sed -i 's/^YOMIBAKO_TRUSTED_PROXIES=.*/YOMIBAKO_TRUSTED_PROXIES={scan.untrusted_proxy}/' /etc/yomibako.env && systemctl restart yomibako</code>
-      </section>
-    {/if}
+    <Options proxy={scan.untrusted_proxy} onchange={loadScan} />
   {/if}
 
   <Access {users} />
@@ -170,7 +165,6 @@
 <style>
   .page { max-width: 760px; }
   code { overflow-wrap: anywhere; }
-  .command { padding: 12px; border-radius: 6px; background: var(--paper); user-select: all; }
   summary { cursor: pointer; font-weight: 600; }
   details[open] > * + * { margin-top: 12px; }
   .missing { max-height: 40vh; overflow: auto; }

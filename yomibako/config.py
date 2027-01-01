@@ -1,4 +1,7 @@
-"""Konfiguration über Umgebungsvariablen (siehe deploy/yomibako.env.example)."""
+"""Konfiguration über Umgebungsvariablen (siehe deploy/yomibako.env.example).
+
+Was die Verwaltung daran ändert, ergänzt options.py.
+"""
 
 import os
 from dataclasses import dataclass, field
@@ -30,6 +33,11 @@ class Config:
         default_factory=lambda: _env("ANILIST_URL", "https://graphql.anilist.co")
     )
 
+    # In der Verwaltung geändert (siehe options.py); None heißt wie in der .env
+    own_upload_dir: str | None = None
+    own_backup_copy_dir: str | None = None
+    base: dict | None = None  # Werte der .env
+
     # Im Browser eingerichtete Freigabe; ohne sie gilt media_dir
     share: Link | None = None
 
@@ -43,9 +51,13 @@ class Config:
         return self.data_dir / "nas.json"
 
     @property
+    def options_file(self) -> Path:
+        return self.data_dir / "settings.json"
+
+    @property
     def upload_dir(self) -> Path:
         """Zweiter Medienordner auf der Platte des Containers, unabhängig vom NAS."""
-        return Path(_env("UPLOAD_DIR", str(self.data_dir / "uploads")))
+        return Path(self.own_upload_dir or _env("UPLOAD_DIR", str(self.data_dir / "uploads")))
 
     @property
     def backup_dir(self) -> Path:
@@ -54,7 +66,8 @@ class Config:
     @property
     def backup_copy_dir(self) -> Path | None:
         """Zweiter Ablageort für Sicherungen, damit sie den Container überleben."""
-        path = _env("BACKUP_COPY_DIR", "")
+        own = self.own_backup_copy_dir
+        path = _env("BACKUP_COPY_DIR", "") if own is None else own
         return Path(path) if path else None
 
     @property
