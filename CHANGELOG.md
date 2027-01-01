@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.21.0
+
+- Mehrere Ordner zusammen hochladen: Nach der Auswahl lassen sich weitere Ordner dazunehmen und einzelne Unterordner an- und abhaken.
+
 ## 0.20.0
 
 - NFS: Unter „Verwaltung → NAS“ geht neben SMB jetzt auch eine NFS-Freigabe (Version 3), ebenfalls direkt, nur lesend und ohne Einhängen.

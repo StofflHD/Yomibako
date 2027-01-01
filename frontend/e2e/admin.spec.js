@@ -83,6 +83,7 @@ test('Ganze Ordner hochladen', async ({ page }, info) => {
   await login(page);
   const picker = page.getByLabel('Ordner zum Hochladen');
   await picker.setInputFiles(root);
+  await page.getByRole('dialog').getByRole('button', { name: 'Hochladen' }).click();
   await expect(page.getByText('2 von 2 hochgeladen')).toBeVisible();
   await expect(page.getByText('Eine andere Datei übersprungen.')).toBeVisible();
   await row(page, 'Sammlung').getByRole('link').click();
@@ -95,11 +96,36 @@ test('Ganze Ordner hochladen', async ({ page }, info) => {
   let sent = 0;
   page.on('request', (request) => (sent += request.url().includes('/uploads?')));
   await picker.setInputFiles(root);
+  await page.getByRole('dialog').getByRole('button', { name: 'Hochladen' }).click();
   await expect(page.getByText('Ein Buch gibt es hier schon.')).toBeVisible();
   await expect(page.getByText('Fertig')).toBeVisible();
   expect(sent).toBe(1);
   await page.goto('/#/files?path=Sammlung/Serie A');
   await expect(row(page, 'Kapitel 2')).toContainText('2 Seiten');
+});
+
+test('Mehrere Ordner zusammen hochladen', async ({ page }, info) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const make = (...files) => files.forEach((file) => {
+    fs.mkdirSync(path.dirname(info.outputPath(file)), { recursive: true });
+    fs.writeFileSync(info.outputPath(file), png);
+  });
+  make('Downloads/Mond/Kapitel 1/1.png', 'Downloads/Sonne/Kapitel 1/1.png', 'Downloads/Urlaub/Strand/1.png', 'Stern/Kapitel 1/1.png', 'Stern/Kapitel 2/1.png', 'Texte/a.txt');
+  await login(page);
+  const picker = page.getByLabel('Ordner zum Hochladen');
+  const dialog = page.getByRole('dialog', { name: 'Ordner hochladen' });
+  await picker.setInputFiles(info.outputPath('Downloads'));
+  await dialog.getByLabel('Urlaub').uncheck();
+  await dialog.getByLabel('Ordner „Downloads“ selbst mit anlegen').uncheck();
+  await picker.setInputFiles(info.outputPath('Stern'));
+  await picker.setInputFiles(info.outputPath('Stern')); // doppelt gewählt, einmal aufgeführt
+  await expect(dialog.getByRole('region')).toHaveCount(2);
+  await picker.setInputFiles(info.outputPath('Texte'));
+  await expect(dialog.getByRole('alert')).toContainText('nichts zum Hochladen');
+  await dialog.getByRole('button', { name: 'Hochladen (4 Bücher)' }).click();
+  await expect(page.getByText('4 von 4 hochgeladen')).toBeVisible();
+  for (const name of ['Mond', 'Sonne', 'Stern']) await expect(row(page, name)).toBeVisible();
+  for (const name of ['Downloads', 'Urlaub']) await expect(row(page, name)).toHaveCount(0);
 });
 
 test('Ordner hineinziehen', async ({ page }) => {

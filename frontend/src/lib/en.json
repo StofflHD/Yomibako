@@ -149,7 +149,7 @@
   "{0} ausgewählt": "{0} selected",
   "Auswahl aufheben": "Clear selection",
   "Dateien hochladen": "Upload files",
-  "Ordner hochladen": "Upload folder",
+  "Ordner hochladen": "Upload folders",
   "Dateien zum Hochladen": "Files to upload",
   "Ordner zum Hochladen": "Folder to upload",
   "{0} von {1} hochgeladen": "{0} of {1} uploaded",
@@ -420,5 +420,12 @@
   "Freigabe im Netzwerk (NFS)": "Network share (NFS)",
   "Benutzer-ID am NAS": "User ID on the NAS",
   "Trage am NAS die IP-Adresse des Containers in den NFS-Regeln der Freigabe ein. Lesen genügt.": "On the NAS, add the IP address of the container to the NFS rules of the share. Read access is enough.",
-  "meist leer": "usually empty"
+  "meist leer": "usually empty",
+  "{0} aus der Auswahl nehmen": "Remove {0} from the selection",
+  "Dateien direkt darin": "Files directly inside",
+  "Ordner „{0}“ selbst mit anlegen": "Also create the folder “{0}” itself",
+  "Noch kein Ordner ausgewählt.": "No folder selected yet.",
+  "Weiteren Ordner wählen": "Choose another folder",
+  "Mehrere Ordner auf einmal kannst du aus dem Dateimanager hierher ziehen.": "You can drag several folders at once from your file manager here.",
+  "Hochladen": "Upload"
 }

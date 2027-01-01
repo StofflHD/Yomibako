@@ -36,6 +36,36 @@ export function plan(found, base = '') {
   return { items, skipped: found.length - used };
 }
 
+/** Teilt Ausgewähltes in Ordner und deren Unterordner mit Büchern auf, zum An- und Abwählen. */
+export function pick(found) {
+  const roots = Map.groupBy(found, ({ path }) => path.split('/')[0]);
+  const picks = [];
+  for (const [name, files] of roots) {
+    const counts = new Map();
+    for (const { name: path, images } of plan(files).items) {
+      const parts = path.split('/');
+      const group = parts.length > (images ? 1 : 2) ? parts[1] : ''; // '' = direkt im Ordner
+      counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    const groups = [...counts].map(([group, count]) => ({ name: group, count, on: true })).sort((a, b) => order(a.name, b.name));
+    if (groups.length) picks.push({ name, files, groups, keep: true });
+  }
+  return picks;
+}
+
+/** Die Dateien der angehakten Ordner; ohne keep fällt der äußere Ordner weg. */
+export function chosen(picks) {
+  return picks.flatMap(({ files, groups, keep }) => {
+    if (!groups.some((g) => g.on)) return [];
+    const off = new Set(groups.filter((g) => !g.on).map((g) => g.name));
+    const group = (path) => path.split('/').slice(1, -1)[0] ?? '';
+    const strip = !keep && groups.some((g) => g.name);
+    return files
+      .filter(({ path }) => !off.has(group(path)))
+      .map((f) => (strip ? { ...f, path: f.path.slice(f.path.indexOf('/') + 1) } : f));
+  });
+}
+
 /** Liest abgelegte Dateien und Ordner samt Unterordnern. */
 export async function readDrop(transfer) {
   // Die Einträge gibt es nur, solange das Ereignis läuft; deshalb zuerst alle holen.

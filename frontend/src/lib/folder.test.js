@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plan, readDrop } from './folder.js';
+import { chosen, pick, plan, readDrop } from './folder.js';
 
 const files = (...paths) => paths.map((path) => ({ path, file: path }));
 
@@ -19,6 +19,20 @@ test('Ein Ordner mit Bildern ist ein Upload', () => {
   assert.deepEqual(items.map((i) => [i.name, i.images]), [['S/K1', 2], ['S/K2', 1]]);
   assert.deepEqual(items[0].files.map((f) => f.name), ['ComicInfo.xml', '2.jpg', '10.jpg']);
   assert.equal(skipped, 2);
+});
+
+test('Mehrere Ordner und einzelne Unterordner auswählen', () => {
+  const picks = pick(files('M/A/1.cbz', 'M/A/2.cbz', 'M/B/K1/1.jpg', 'M/lose.cbz', 'M/info.txt', 'M/leer/x.txt', 'K/1.jpg', 'K/2.jpg', 'nix/a.txt'));
+  assert.deepEqual(picks.map((p) => [p.name, p.groups.map((g) => [g.name, g.count])]), [['M', [['', 1], ['A', 2], ['B', 1]]], ['K', [['', 1]]]]);
+  const paths = () => plan(chosen(picks)).items.map((i) => i.name);
+  assert.deepEqual(paths(), ['K', 'M/A/1.cbz', 'M/A/2.cbz', 'M/B/K1', 'M/lose.cbz']);
+  const [m, k] = picks;
+  m.groups[0].on = m.groups[2].on = false;
+  assert.deepEqual(paths(), ['K', 'M/A/1.cbz', 'M/A/2.cbz']);
+  m.keep = k.keep = false; // K ist selbst das Buch und behält seinen Namen
+  assert.deepEqual(paths(), ['A/1.cbz', 'A/2.cbz', 'K']);
+  m.groups[1].on = false;
+  assert.deepEqual(paths(), ['K']);
 });
 
 test('Abgelegte Ordner werden vollständig gelesen', async () => {

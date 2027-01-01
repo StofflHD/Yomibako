@@ -109,7 +109,7 @@ chmod -R o+rX /pfad/auf/dem/host/manga
 
 ### Lokale Bücher ohne NAS
 
-Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ordner hochladen und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
+Unter **Dateien** lassen sich CBZ, CBR, CB7, ZIP, RAR, 7Z und PDF oder ganze Ordner hochladen, auch mehrere auf einmal, und wie in einem Dateimanager verwalten. `/mnt/manga` wird dabei nie verändert. Die Bücher liegen in `/var/lib/yomibako/uploads` auf der Platte des Containers, zusätzlich zu `/mnt/manga`. Mehr Platz gibst du dem Container auf dem Host, hier 10 GB für Container `120`:
 
 ```bash
 pct resize 120 rootfs +10G

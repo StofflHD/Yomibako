@@ -2,6 +2,7 @@
   import { locale, t, tr } from '../lib/i18n.svelte.js';
   import { tick } from 'svelte';
   import { api } from '../lib/api.js';
+  import FolderUpload from '../lib/FolderUpload.svelte';
   import { ARCHIVE, plan, readDrop } from '../lib/folder.js';
   import { app, toast } from '../lib/state.svelte.js';
   import { addUploads, uploads } from '../lib/uploads.svelte.js';
@@ -21,7 +22,6 @@
   let error = $state('');
   let busy = $state(false);
   let picker = $state();
-  let folderPicker = $state();
 
   const link = (target) => `#/files${target ? `?path=${encodeURIComponent(target)}` : ''}`;
   const entries = $derived(data?.entries ?? []);
@@ -73,7 +73,7 @@
   }
   const picked = (event) => {
     const input = event.currentTarget;
-    upload([...input.files].map((file) => ({ file, path: file.webkitRelativePath || file.name })));
+    upload([...input.files].map((file) => ({ file, path: file.name })));
     input.value = '';
   };
   const canPickFolders = 'webkitdirectory' in document.createElement('input');
@@ -193,14 +193,13 @@
         <button class="quiet" onclick={() => (selected = [])}>{t('Auswahl aufheben')}</button>
       {:else}
         <button class="primary" onclick={() => picker.click()}>{t('Dateien hochladen')}</button>
-        {#if canPickFolders}<button onclick={() => folderPicker.click()}>{t('Ordner hochladen')}</button>{/if}
+        {#if canPickFolders}<FolderUpload onupload={upload} />{/if}
         <button onclick={() => ask('folder')}>{t('Neuer Ordner')}</button>
       {/if}
       <input
         bind:this={picker} class="picker" type="file" multiple accept={ACCEPT} tabindex="-1" aria-label={t('Dateien zum Hochladen')}
         onchange={picked}
       />
-      <input bind:this={folderPicker} class="picker" type="file" webkitdirectory tabindex="-1" aria-label={t('Ordner zum Hochladen')} onchange={picked} />
     </div>
 
     {#if uploads.queue.length > 1}<p class="muted">{t('{0} von {1} hochgeladen', finished, uploads.queue.length)}</p>{/if}
