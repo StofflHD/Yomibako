@@ -20,6 +20,8 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools unar samba nfs-ganesha nfs-ganesha-vfs rpcbind && sudo systemctl stop nfs-ganesha
+      # Wie der Dienst: NFS-Server nehmen nur Absender-Ports unter 1024 an.
+      - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=600
       - run: pip install -e '.[dev]'
       - run: ruff check .
       - run: ruff format --check .
@@ -61,6 +63,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq samba nfs-ganesha nfs-ganesha-vfs rpcbind && sudo systemctl stop nfs-ganesha
+      # Wie der Dienst: NFS-Server nehmen nur Absender-Ports unter 1024 an.
+      - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=600
       - run: pip install -e ..
       - run: npm ci
       - run: npx playwright install --with-deps chromium
