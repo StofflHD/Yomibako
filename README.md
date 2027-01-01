@@ -10,7 +10,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 
 ## Funktionen
 
-- **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links oder links-rechts. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch. Helligkeit und Sepia gelten pro Gerät.
+- **Reader:** Einzelseite, Doppelseite und Webtoon-Modus, Leserichtung rechts-links für Mangas oder links-rechts für Comics, automatisch erkannt. Auf Wunsch schneidet er leere Ränder ab und versetzt falsch gepaarte Doppelseiten. Die Wahl gilt pro Serie und Benutzer, das Versetzen pro Buch. Helligkeit und Sepia gelten pro Gerät.
 - **Lesen ohne Anmeldung:** Jeder Browser hat automatisch seinen eigenen Lesefortschritt und eigene Lesezeichen samt Notizen. Beim Anmelden lassen sie sich ins Konto übernehmen.
 - **Deutsch und Englisch:** Die Sprache folgt dem Browser oder deiner Wahl unter „Konto“ beziehungsweise „Einstellungen“.
 - **Als App und offline:** Auf Handy, Tablet und PC installieren und einzelne Bücher ohne Verbindung lesen
@@ -140,6 +140,17 @@ Im Reader unter **Ansicht → Bilder** auf **Kleiner, spart Daten** stellen. Der
 ### Fehlende Bände
 
 Yomibako liest die Nummern aus `ComicInfo.xml` oder dem Dateinamen, etwa `v04`, `Band 4`, `Kapitel 12` oder `Naruto 012`. Gezählt wird bis zur höchsten vorhandenen Nummer. Ob danach noch Bände erschienen sind, zeigt es nicht an.
+
+### Comics und Leserichtung
+
+Mangas blättern von rechts nach links, Comics von links nach rechts. Yomibako entscheidet das je Serie, der erste Hinweis zählt:
+
+1. die Angabe `Manga` in `ComicInfo.xml`
+2. ein Ordner namens `Comics` oder `Manga`, in dem die Serie liegt, etwa `/mnt/manga/Comics/Meine Serie`
+3. das Herkunftsland, wenn die Serie AniList zugeordnet ist
+4. die Seiten: Sind sie überwiegend farbig, gilt die Serie als Comic
+
+Der Blick auf die Seiten geschieht einmal beim ersten Öffnen. Bei Comics in Schwarz-Weiß und farbigen Mangas liegt er falsch. Dann hilft der Ordnername, oder der Admin legt die Leserichtung auf der Seite der Serie unter **Bearbeiten** für alle fest. Jeder kann sie außerdem im Reader unter **Ansicht** für sich ändern.
 
 ### Serien bearbeiten
 

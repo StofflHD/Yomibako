@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.25.0
+
+- Comics: Yomibako erkennt beim ersten Öffnen, ob eine Serie ein Comic ist, und blättert dann von links nach rechts. Die Leserichtung lässt sich je Serie unter „Bearbeiten“ festlegen.
+
 ## 0.24.0
 
 - Papierkorb: Gelöschte lokale Dateien bleiben 30 Tage liegen und lassen sich samt Lesestand wiederherstellen.

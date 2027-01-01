@@ -13,6 +13,7 @@ def media(number, title, base):
         "id": number,
         "status": "FINISHED",
         "volumes": 7,
+        "countryOfOrigin": "KR" if "Manhwa" in title else "JP",
         "isAdult": title.endswith("Gaiden"),
         "startDate": {"year": 1998},
         "title": {"romaji": f"{title} Romaji", "english": title, "native": "漫画"},

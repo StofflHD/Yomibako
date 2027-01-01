@@ -1,6 +1,6 @@
 # Roadmap
 
-Stand: Version 0.24.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.25.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 

@@ -410,3 +410,35 @@ test('Mangas direkt per NFS lesen', async ({ page }) => {
   await panel.getByLabel('Freigabe', { exact: true }).fill(share);
   await readFromNas(page, panel, `//127.0.0.1${share}`);
 });
+
+test('Leserichtung einer Serie festlegen', async ({ page }) => {
+  await login(page);
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Papierkraniche' }).click();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  const choice = page.getByLabel('Leserichtung');
+  await expect(choice).toHaveValue('');
+  await choice.selectOption('ltr');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await page.locator('a.book', { hasText: 'Band 3' }).click();
+  await expect(page.getByAltText('Seite 1', { exact: true })).toBeVisible();
+  // Comic: rechts geht es weiter.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByAltText('Seite 2', { exact: true })).toBeVisible();
+  // Wer es anders mag, stellt es für sich um.
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Ansicht' }).click();
+  await expect(choice).toHaveValue('auto');
+  await choice.selectOption('rtl');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByAltText('Seite 3', { exact: true })).toBeVisible();
+
+  await page.goto('/#/library');
+  await page.getByRole('link', { name: 'Papierkraniche' }).click();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await choice.selectOption('');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+});

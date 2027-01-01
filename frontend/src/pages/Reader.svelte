@@ -19,7 +19,7 @@
   let zoom = $state(1);
   let display = $state(loadDisplay());
   $effect(() => saveDisplay(display));
-  let settings = $state({ mode: 'single', direction: 'rtl', fit: 'page', crop: false });
+  let settings = $state({ mode: 'single', direction: 'auto', fit: 'page', crop: false });
   let overview = $state(false);
   let borders = $state({}); // gemessene Ränder je Seite; null = keine
   let failedPages = $state({});
@@ -27,7 +27,8 @@
 
   const spreads = $derived(book ? buildSpreads(book.dimensions, settings.mode, book.solo) : []);
   const index = $derived(spreadOf(spreads, page));
-  const rtl = $derived(settings.direction === 'rtl');
+  const direction = $derived(settings.direction === 'auto' ? book?.default_direction : settings.direction);
+  const rtl = $derived(direction === 'rtl');
   const webtoon = $derived(settings.mode === 'webtoon');
   const bookmark = $derived(book?.bookmarks.find((m) => m.page === page));
 
@@ -43,7 +44,7 @@
       // Ohne Verbindung kennt nur dieses Gerät den letzten Stand.
       const place = data.offline ? getPlace(id, owner()) : undefined;
       if (place !== undefined) Object.assign(data, { page: place, completed: false });
-      settings = data.settings ?? { mode: 'single', direction: data.default_direction, fit: 'page', crop: false };
+      settings = data.settings ?? { mode: 'single', direction: 'auto', fit: 'page', crop: false };
       page = asked >= 1 ? Math.min(asked, data.page_count) - 1 : data.completed ? 0 : (data.page ?? 0);
       book = data;
       document.title = `${data.series_title} – ${data.title}`;
@@ -356,7 +357,7 @@
         </div>
       </div>
     {:else}
-      <div class={['view', { pair: spreads[index].length === 2 }]} dir={settings.direction}>
+      <div class={['view', { pair: spreads[index].length === 2 }]} dir={direction}>
         {#if !cropping || crops}
           {#each spreads[index] as p, i (p)}
             {@const box = cropping && crops[i]}
@@ -378,7 +379,7 @@
         <div class="title"><strong>{t('Seiten')}</strong><span>{book.title}</span></div>
         <button onclick={() => (overview = false)}>{t('Schließen')}</button>
       </div>
-      <ol dir={webtoon ? 'ltr' : settings.direction}>
+      <ol dir={webtoon ? 'ltr' : direction}>
         {#each book.dimensions as [width, height], p (p)}
           <li class={{ wide: width > height }}>
             {#if spreads[index].includes(p)}
@@ -410,6 +411,7 @@
           </label>
           <label>{t('Leserichtung')}
             <select value={settings.direction} disabled={webtoon} onchange={(e) => change({ direction: e.currentTarget.value })}>
+              <option value="auto">{t('Automatisch')}</option>
               <option value="rtl">{t('Rechts nach links')}</option>
               <option value="ltr">{t('Links nach rechts')}</option>
             </select>
@@ -452,7 +454,7 @@
       <div class="slider">
         <span>{page + 1} / {book.page_count}</span>
         <input
-          type="range" min="0" max={book.page_count - 1} value={page} dir={webtoon ? 'ltr' : settings.direction}
+          type="range" min="0" max={book.page_count - 1} value={page} dir={webtoon ? 'ltr' : direction}
           aria-label={t('Seite')} aria-valuetext={t('Seite {0} von {1}', page + 1, book.page_count)}
           oninput={(e) => jump(Number(e.currentTarget.value))}
         />

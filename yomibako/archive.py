@@ -300,7 +300,7 @@ def parse_info(raw: bytes) -> dict:
     if info.get("volume") == "-1":  # Vorgabewert mancher Programme für „unbekannt“
         del info["volume"]
     manga = values.get("Manga")
-    if manga == "YesAndRightToLeft":
+    if manga in ("Yes", "YesAndRightToLeft"):
         info["direction"] = "rtl"
     elif manga == "No":
         info["direction"] = "ltr"

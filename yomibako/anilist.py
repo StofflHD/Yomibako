@@ -20,7 +20,7 @@ from .archive import dumps
 from .shelves import VISIBLE
 
 FIELDS = """
-    id format status volumes startDate { year }
+    id format status volumes countryOfOrigin startDate { year }
     title { romaji english native } description(asHtml: false) genres
     isAdult coverImage { extraLarge }
     staff(sort: RELEVANCE, perPage: 8) { edges { role node { name { full } } } }
@@ -29,6 +29,7 @@ SEARCH = f"""query ($search: String) {{
     Page(perPage: 6) {{ media(search: $search, type: MANGA, format_not: NOVEL) {{ {FIELDS} }} }}
 }}"""
 BY_ID = f"query ($id: Int) {{ Media(id: $id, type: MANGA) {{ {FIELDS} }} }}"
+KEPT = ("url", "title", "genres", "status", "volumes", "country")
 MAX_ANSWER = 10 * 1024 * 1024
 STATUS = {
     "FINISHED": "Abgeschlossen",
@@ -157,6 +158,7 @@ def convert(media: dict) -> dict:
         "genres": [GENRES.get(g, g) for g in media.get("genres") or []],
         "status": STATUS.get(media.get("status"), ""),
         "volumes": media.get("volumes"),
+        "country": media.get("countryOfOrigin"),
         "year": (media.get("startDate") or {}).get("year"),
         "adult": bool(media.get("isAdult")),
         "cover_url": (media.get("coverImage") or {}).get("extraLarge") or "",
@@ -208,7 +210,7 @@ def store(db: sqlite3.Connection, series_id: int, media: dict, cover: bool) -> N
                 media["id"],
                 media["summary"],
                 media["writer"],
-                dumps({k: media[k] for k in ("url", "title", "genres", "status", "volumes")}),
+                dumps({k: media[k] for k in KEPT}),
                 search,
                 media["cover_url"] if cover else "",
             ),

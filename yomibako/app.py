@@ -19,7 +19,21 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
-from . import __version__, access, anilist, auth, backup, edits, files, gaps, lists, nas, rar, trash
+from . import (
+    __version__,
+    access,
+    anilist,
+    auth,
+    backup,
+    direction,
+    edits,
+    files,
+    gaps,
+    lists,
+    nas,
+    rar,
+    trash,
+)
 from . import db as database
 from .access import allowed
 from .anilist import AniList, AniListError
@@ -426,7 +440,7 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
         SELECT s.id, s.title, coalesce(e.writer, nullif(m.writer, ''), s.writer) AS writer,
                coalesce(nullif(m.summary, ''), s.summary) AS original,
                m.summary_de AS machine_de, e.summary AS own_summary, e.summary_de AS own_summary_de,
-               m.anilist_id, m.info, e.cover IS NOT NULL AS own_cover, {ART},
+               m.anilist_id, m.info, e.cover IS NOT NULL AS own_cover, e.direction, {ART},
                s.id IN (SELECT series_id FROM favorites WHERE user_id = :user) AS favorite,
                s.id IN (SELECT series_id FROM hidden_series WHERE user_id = :user) AS hidden
         FROM series s LEFT JOIN metadata m ON m.series_id = s.id
@@ -443,7 +457,17 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
     )
     if not row or not books:
         raise HTTPException(404, "Diese Serie gibt es nicht (mehr).")
-    keys = ("id", "title", "writer", "anilist_id", "art", "favorite", "hidden", "own_cover")
+    keys = (
+        "id",
+        "title",
+        "writer",
+        "anilist_id",
+        "art",
+        "favorite",
+        "hidden",
+        "own_cover",
+        "direction",
+    )
     return {
         **{key: row[key] for key in keys},
         **edits.summaries(row),
@@ -590,7 +614,7 @@ def mark_series(series_id: int, body: ReadState, user: Profile, db: Db):
 
 class ReaderSettings(BaseModel):
     mode: Literal["single", "double", "webtoon"]
-    direction: Literal["rtl", "ltr"]
+    direction: Literal["auto", "rtl", "ltr"]
     fit: Literal["page", "width"]
     crop: bool = False
 
@@ -638,7 +662,7 @@ def book_detail(
                 "UPDATE books SET dimensions = ? WHERE id = ? AND mtime = ?",
                 (dimensions, book_id, book["mtime"]),
             )
-    series = db.execute("SELECT * FROM series WHERE id = ?", (book["shelf_id"],)).fetchone()
+    reading = direction.known(db, book["shelf_id"]) or judge(request, db, book)
     settings = db.execute(
         "SELECT mode, direction, fit, crop FROM series_settings"
         " WHERE user_id = ? AND series_id = ?",
@@ -664,7 +688,7 @@ def book_detail(
         "dimensions": json.loads(dimensions),
         "settings": {**dict(settings), "crop": bool(settings["crop"])} if settings else None,
         "solo": json.loads(solo["solo"]) if solo else [],
-        "default_direction": series["direction"] or "rtl",
+        "default_direction": reading,
         "previous": before,
         "next": after,
         "list_id": list_id if around else None,
@@ -677,6 +701,22 @@ def book_detail(
             )
         ],
     }
+
+
+def judge(request: Request, db: sqlite3.Connection, book: sqlite3.Row) -> str:
+    """Leserichtung nach den Seiten, einmal je Serie beim ersten Öffnen."""
+    series_id = book["shelf_id"]
+    found = db.execute("SELECT look FROM series WHERE id = ?", (series_id,)).fetchone()["look"]
+    if not found:
+        try:
+            with open_book(request, book) as archive:
+                found = direction.look(archive, json.loads(book["pages"]))
+        except (HTTPException, BookError):
+            pass  # etwa weil das NAS aus ist; beim nächsten Mal wieder
+        if found:
+            with db:
+                db.execute("UPDATE series SET look = ? WHERE id = ?", (found, series_id))
+    return found or "rtl"
 
 
 def open_book(request: Request, book: sqlite3.Row, whole: bool = True) -> Book:
@@ -1066,6 +1106,7 @@ class SeriesEdit(BaseModel):
     writer: str | None = Field(None, max_length=300)
     summary: str | None = Field(None, max_length=20_000)
     summary_de: str | None = Field(None, max_length=20_000)
+    direction: Literal["", "rtl", "ltr"] | None = None
 
 
 def existing_series(series_id: int, db: Db) -> int:

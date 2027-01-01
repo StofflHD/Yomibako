@@ -171,6 +171,14 @@ MIGRATIONS = [
         PRIMARY KEY (user_id, series_id)
     ) WITHOUT ROWID;
     """,
+    """
+    ALTER TABLE edits ADD COLUMN direction TEXT;
+    -- Leserichtung nach dem Blick auf die Seiten; NULL heißt noch nicht angesehen
+    ALTER TABLE series ADD COLUMN look TEXT;
+    -- Wer nur die Ansicht geändert hat, soll die erkannte Richtung bekommen.
+    UPDATE series_settings SET direction = 'auto' WHERE direction = coalesce(
+        (SELECT direction FROM series WHERE id = series_id), 'rtl');
+    """,
 ]
 
 

@@ -1,5 +1,5 @@
 <script>
-  // Titel, Autor, Beschreibung und Cover von Hand ändern.
+  // Titel, Autor, Leserichtung, Beschreibung und Cover von Hand ändern.
   import { untrack } from 'svelte';
   import { api } from './api.js';
   import { language, t } from './i18n.svelte.js';
@@ -7,7 +7,7 @@
 
   // Bearbeitet wird die Beschreibung in der eingestellten Sprache.
   const summary = language() === 'de' ? 'summary_de' : 'summary';
-  const before = untrack(() => ({ title: series.title, writer: series.writer, [summary]: series[summary] }));
+  const before = untrack(() => ({ title: series.title, writer: series.writer, direction: series.direction ?? '', [summary]: series[summary] }));
   let form = $state({ ...before });
   let busy = $state(false);
   let error = $state('');
@@ -41,6 +41,13 @@
 <form class="stack" onsubmit={save}>
   <label>{t('Titel')}<input bind:value={form.title} maxlength="300" /></label>
   <label>{t('Autor')}<input bind:value={form.writer} maxlength="300" /></label>
+  <label>{t('Leserichtung')}
+    <select bind:value={form.direction}>
+      <option value="">{t('Automatisch')}</option>
+      <option value="rtl">{t('Rechts nach links')}</option>
+      <option value="ltr">{t('Links nach rechts')}</option>
+    </select>
+  </label>
   <label>{t('Beschreibung')}<textarea bind:value={form[summary]} maxlength="20000" rows="9"></textarea></label>
   <p class="muted">{t('Ein leeres Feld stellt die automatische Angabe wieder her. Deine Dateien bleiben unverändert.')}</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}

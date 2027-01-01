@@ -1,4 +1,4 @@
-"""Von Hand geänderte Angaben zu einer Serie: Titel, Autor, Beschreibung, Cover.
+"""Von Hand geänderte Angaben zu einer Serie: Titel, Autor, Beschreibung, Leserichtung, Cover.
 
 Sie gehen allem anderen vor, auch AniList. Die Dateien bleiben unverändert.
 Alles liegt in der Datenbank und ist damit in jeder Sicherung enthalten.
@@ -10,7 +10,7 @@ from pathlib import PurePosixPath
 
 from .archive import sort_key
 
-TEXTS = ("title", "writer", "summary", "summary_de")
+TEXTS = ("title", "writer", "summary", "summary_de", "direction")
 
 
 def save(db: sqlite3.Connection, series_id: int, values: dict[str, str | None]) -> None:

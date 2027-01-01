@@ -77,7 +77,7 @@ def arrange(db: sqlite3.Connection) -> None:
                 )
                 db.execute(
                     "INSERT OR IGNORE INTO edits"
-                    " SELECT ?, title, writer, summary, summary_de, cover, cover_version"
+                    " SELECT ?, title, writer, summary, summary_de, cover, cover_version, direction"
                     " FROM edits WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
