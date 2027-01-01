@@ -93,7 +93,7 @@
     {#if data.new_mangas.length || data.new_comics.length}
       <section class="stack">
         <h1>{t('Neu hinzugefügt')}</h1>
-        <div class="columns">
+        <div class="stack kinds">
           {#each [[t('Mangas'), data.new_mangas], [t('Comics'), data.new_comics]] as [name, entries] (name)}
             {#if entries.length}
               <section class="stack" aria-label={name}>
@@ -121,9 +121,7 @@
 <style>
   .sections { gap: 48px; }
   .item { min-width: 0; }
-  .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 48px; }
-  .columns section { align-content: start; }
-  @media (max-width: 800px) { .columns { grid-auto-flow: row; gap: 36px; } }
+  .kinds { gap: 36px; }
   .actions { display: grid; gap: 6px; margin-top: 10px; }
   .actions button { padding: 0 6px; font-size: 0.9rem; }
 </style>

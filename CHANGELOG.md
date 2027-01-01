@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.28.0
+
+- Die Startseite zeigt die neuesten Mangas und Comics in zwei Zeilen untereinander statt in Spalten.
+- Fußzeile mit der Version von Yomibako
+
 ## 0.27.0
 
 - Lose Bücher in Ordnern wie `Comics` oder `Manga` erscheinen auch in der Bibliothek einzeln statt als eine gemeinsame Serie. Lesestände und Lesezeichen bleiben erhalten.

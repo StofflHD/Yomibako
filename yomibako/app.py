@@ -191,6 +191,7 @@ def logout(user: Account, response: Response, db: Db):
 @api.get("/me")
 def me(user: Visitor, request: Request, response: Response, db: Db):
     guest = user["role"] == "guest"
+    closed = access.login_required(db)
     if user["id"]:
         # Cookie beim Öffnen der App verlängern, passend zur Sitzung in der Datenbank.
         token = request.cookies[GUEST_COOKIE if guest else COOKIE]
@@ -199,7 +200,9 @@ def me(user: Visitor, request: Request, response: Response, db: Db):
         "id": user["id"],
         "username": "" if guest else user["username"],
         "role": user["role"],
-        "login_required": access.login_required(db),
+        "login_required": closed,
+        # Für die Fußzeile; vor einer nötigen Anmeldung nicht verraten.
+        "version": None if guest and closed else __version__,
         "browser": access.reading_state(db, browser_profile(request, db)),
     }
 

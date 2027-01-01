@@ -5,6 +5,7 @@ import pytest
 from conftest import HEADERS, make_cbz
 from fastapi.testclient import TestClient
 
+from yomibako import __version__
 from yomibako.scanner import scan
 
 
@@ -188,3 +189,11 @@ def test_take_over_reading_state(reader, app, db):
     assert not any(guest.get("/api/me").json()["browser"].values())
     guest.post("/api/logout")
     assert guest.get("/api/bookmarks").json() == []
+
+
+def test_version_is_hidden_before_a_required_login(admin, app):
+    client = TestClient(app, headers=HEADERS)
+    assert client.get("/api/me").json()["version"] == __version__
+    admin.put("/api/admin/access", json={"login_required": True})
+    assert client.get("/api/me").json()["version"] is None
+    assert admin.get("/api/me").json()["version"] == __version__

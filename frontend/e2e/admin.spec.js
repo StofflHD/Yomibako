@@ -422,10 +422,13 @@ test('Leserichtung einer Serie festlegen', async ({ page }) => {
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('Gespeichert.')).toBeVisible();
   await page.goto('/#/');
-  const column = (name) => page.getByRole('region', { name, exact: true });
-  await expect(column('Comics').getByRole('link', { name: 'Papierkraniche' })).toBeVisible();
-  await expect(column('Mangas').getByRole('link')).toHaveCount(7);
-  await expect(column('Mangas').getByRole('link', { name: 'Papierkraniche' })).toHaveCount(0);
+  const line = (name) => page.getByRole('region', { name, exact: true });
+  await expect(line('Comics').getByRole('link', { name: 'Papierkraniche' })).toBeVisible();
+  await expect(line('Mangas').getByRole('link')).toHaveCount(7);
+  const [mangas, comics] = [await line('Mangas').boundingBox(), await line('Comics').boundingBox()];
+  expect(comics.y).toBeGreaterThan(mangas.y + mangas.height);
+  await expect(page.getByRole('contentinfo')).toHaveText(/^Yomibako \d+\.\d+\.\d+$/);
+  await expect(line('Mangas').getByRole('link', { name: 'Papierkraniche' })).toHaveCount(0);
   await page.goBack();
   await page.locator('a.book', { hasText: 'Band 3' }).click();
   await expect(page.getByAltText('Seite 1', { exact: true })).toBeVisible();

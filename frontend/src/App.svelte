@@ -92,6 +92,7 @@
     </nav>
   </header>
   <main>{#key `${app.route.page}/${app.route.id}/${app.user.username}`}<Page retry={start} />{/key}</main>
+  {#if app.user.version}<footer class="muted">Yomibako {app.user.version}</footer>{/if}
 {/if}
 
 <div class={['toast', { visible: app.toast }]} role="status">{app.toast}</div>
@@ -108,6 +109,9 @@
   nav a:focus-visible { outline-offset: -3px; }
   nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -3px var(--accent); }
   main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 64px; }
+  :global(#app) { min-height: 100dvh; }
+  /* Auch auf kurzen Seiten ganz unten */
+  footer { position: sticky; top: 100dvh; padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); text-align: center; }
   .toast {
     position: fixed; z-index: 50; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 6px;
