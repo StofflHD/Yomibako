@@ -47,23 +47,35 @@ export function pick(found) {
       const group = parts.length > (images ? 1 : 2) ? parts[1] : ''; // '' = direkt im Ordner
       counts.set(group, (counts.get(group) ?? 0) + 1);
     }
-    const groups = [...counts].map(([group, count]) => ({ name: group, count, on: true })).sort((a, b) => order(a.name, b.name));
-    if (groups.length) picks.push({ name, files, groups, keep: true });
+    const groups = [...counts].map(([group, count]) => ({ name: group, as: group, count, on: true })).sort((a, b) => order(a.name, b.name));
+    if (groups.length) picks.push({ name, as: name, files, groups, keep: true });
   }
   return picks;
 }
 
-/** Die Dateien der angehakten Ordner; ohne keep fällt der äußere Ordner weg. */
+/** Die Dateien der angehakten Ordner unter ihren neuen Namen (as); ohne keep fällt der äußere Ordner weg. */
 export function chosen(picks) {
-  return picks.flatMap(({ files, groups, keep }) => {
+  return picks.flatMap(({ as, files, groups, keep }) => {
     if (!groups.some((g) => g.on)) return [];
     const off = new Set(groups.filter((g) => !g.on).map((g) => g.name));
     const group = (path) => path.split('/').slice(1, -1)[0] ?? '';
     const strip = !keep && groups.some((g) => g.name);
+    const names = new Map(groups.map((g) => [g.name, g.as]));
     return files
       .filter(({ path }) => !off.has(group(path)))
-      .map((f) => (strip ? { ...f, path: f.path.slice(f.path.indexOf('/') + 1) } : f));
+      .map(({ file, path }) => {
+        const [, ...rest] = path.split('/');
+        if (rest.length > 1) rest[0] = names.get(rest[0]) ?? rest[0];
+        return { file, path: (strip ? rest : [as, ...rest]).join('/') };
+      });
   });
+}
+
+/** Erster Pfad, auf dem durch das Zusammenlegen zwei Dateien landen würden. */
+export function clash(found) {
+  const seen = new Set();
+  return plan(found).items.flatMap((i) => i.files).map((f) => ({ path: join(f.folder, f.name) }))
+    .find((f) => seen.size === seen.add(f.path).size)?.path;
 }
 
 /** Liest abgelegte Dateien und Ordner samt Unterordnern. */

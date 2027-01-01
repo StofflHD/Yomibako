@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.22.0
+
+- Ordner lassen sich schon vor dem Hochladen umbenennen.
+
 ## 0.21.0
 
 - Mehrere Ordner zusammen hochladen: Nach der Auswahl lassen sich weitere Ordner dazunehmen und einzelne Unterordner an- und abhaken.

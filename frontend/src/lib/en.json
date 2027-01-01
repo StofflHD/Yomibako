@@ -427,5 +427,9 @@
   "Noch kein Ordner ausgewählt.": "No folder selected yet.",
   "Weiteren Ordner wählen": "Choose another folder",
   "Mehrere Ordner auf einmal kannst du aus dem Dateimanager hierher ziehen.": "You can drag several folders at once from your file manager here.",
-  "Hochladen": "Upload"
+  "Hochladen": "Upload",
+  "„{0}“ käme zweimal vor. Gib einem der Ordner einen anderen Namen.": "“{0}” would exist twice. Give one of the folders a different name.",
+  "Neuer Name für {0}": "New name for {0}",
+  "Ohne Schrägstrich und nicht mit Punkt oder @ am Anfang": "No slashes, and not starting with a dot or @",
+  "{0} umbenennen": "Rename {0}"
 }

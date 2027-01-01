@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chosen, pick, plan, readDrop } from './folder.js';
+import { chosen, clash, pick, plan, readDrop } from './folder.js';
 
 const files = (...paths) => paths.map((path) => ({ path, file: path }));
 
@@ -33,6 +33,22 @@ test('Mehrere Ordner und einzelne Unterordner auswählen', () => {
   assert.deepEqual(paths(), ['A/1.cbz', 'A/2.cbz', 'K']);
   m.groups[1].on = false;
   assert.deepEqual(paths(), ['K']);
+});
+
+test('Ordner vor dem Hochladen umbenennen', () => {
+  const picks = pick(files('M/A/K1/1.jpg', 'M/B/1.cbz', 'M/A.cbz', 'K/1.jpg'));
+  const paths = () => plan(chosen(picks)).items.map((i) => i.name);
+  const [m, k] = picks;
+  m.as = 'Manga';
+  m.groups.find((g) => g.name === 'A').as = 'Serie A';
+  k.as = 'Band 1';
+  assert.deepEqual(paths(), ['Band 1', 'Manga/A.cbz', 'Manga/B/1.cbz', 'Manga/Serie A/K1']);
+  m.keep = false;
+  assert.deepEqual(paths(), ['A.cbz', 'B/1.cbz', 'Band 1', 'Serie A/K1']);
+  assert.equal(clash(chosen(picks)), undefined);
+  const twins = pick(files('X/1.cbz', 'Y/1.cbz'));
+  twins[1].as = 'X';
+  assert.equal(clash(chosen(twins)), 'X/1.cbz');
 });
 
 test('Abgelegte Ordner werden vollständig gelesen', async () => {

@@ -115,17 +115,30 @@ test('Mehrere Ordner zusammen hochladen', async ({ page }, info) => {
   const picker = page.getByLabel('Ordner zum Hochladen');
   const dialog = page.getByRole('dialog', { name: 'Ordner hochladen' });
   await picker.setInputFiles(info.outputPath('Downloads'));
-  await dialog.getByLabel('Urlaub').uncheck();
+  await dialog.getByRole('checkbox', { name: 'Urlaub' }).uncheck();
   await dialog.getByLabel('Ordner „Downloads“ selbst mit anlegen').uncheck();
   await picker.setInputFiles(info.outputPath('Stern'));
   await picker.setInputFiles(info.outputPath('Stern')); // doppelt gewählt, einmal aufgeführt
   await expect(dialog.getByRole('region')).toHaveCount(2);
   await picker.setInputFiles(info.outputPath('Texte'));
   await expect(dialog.getByRole('alert')).toContainText('nichts zum Hochladen');
+  await dialog.getByRole('button', { name: 'Stern umbenennen' }).click();
+  const name = dialog.getByLabel('Neuer Name für Stern');
+  await name.fill('a/b');
+  await name.press('Enter');
+  await expect(name).toBeVisible(); // nicht erlaubt, bleibt offen
+  await name.fill('Komet');
+  await name.press('Enter');
+  await dialog.getByRole('button', { name: 'Mond umbenennen' }).click();
+  await dialog.getByLabel('Neuer Name für Mond').fill('Sonne');
+  await dialog.getByRole('button', { name: 'Hochladen (4 Bücher)' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('zweimal');
+  await dialog.getByRole('button', { name: 'Sonne umbenennen' }).first().click();
+  await dialog.getByLabel('Neuer Name für Mond').fill('Vollmond');
   await dialog.getByRole('button', { name: 'Hochladen (4 Bücher)' }).click();
   await expect(page.getByText('4 von 4 hochgeladen')).toBeVisible();
-  for (const name of ['Mond', 'Sonne', 'Stern']) await expect(row(page, name)).toBeVisible();
-  for (const name of ['Downloads', 'Urlaub']) await expect(row(page, name)).toHaveCount(0);
+  for (const name of ['Vollmond', 'Sonne', 'Komet']) await expect(row(page, name)).toBeVisible();
+  for (const name of ['Downloads', 'Urlaub', 'Mond', 'Stern']) await expect(page.getByLabel(`${name} auswählen`, { exact: true })).toHaveCount(0);
 });
 
 test('Ordner hineinziehen', async ({ page }) => {

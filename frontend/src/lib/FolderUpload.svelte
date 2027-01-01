@@ -1,7 +1,7 @@
 <script>
   // Der Browser gibt je Auswahl nur einen Ordner her. Hier kommen mehrere zusammen,
   // und aus einem Sammelordner lassen sich einzelne Unterordner aussuchen.
-  import { chosen, pick, readDrop } from './folder.js';
+  import { chosen, clash, pick, readDrop } from './folder.js';
   import { t } from './i18n.svelte.js';
   import { toast } from './state.svelte.js';
   let { onupload } = $props();
@@ -34,10 +34,37 @@
   function submit(event) {
     event.preventDefault();
     const found = chosen(picks);
+    const twice = clash(found);
+    if (twice) return void (error = t('„{0}“ käme zweimal vor. Gib einem der Ordner einen anderen Namen.', twice));
     dialog.close();
     onupload(found);
   }
+  // Dieselben Regeln wie auf dem Server
+  const ALLOWED = String.raw`(?!\s*([.@]|#recycle|__MACOSX\s*$))[^\/\\]*[^\/\\\s][^\/\\]*`;
+  const focus = (node) => node.select();
+  function done(item) {
+    item.as = item.as.trim() || item.name;
+    item.editing = false;
+  }
 </script>
+
+{#snippet title(item, strong)}
+  {#if item.editing}
+    <input
+      class="title" bind:value={item.as} {@attach focus} maxlength="200" pattern={ALLOWED} aria-label={t('Neuer Name für {0}', item.name)}
+      title={t('Ohne Schrägstrich und nicht mit Punkt oder @ am Anfang')}
+      onblur={(e) => e.currentTarget.checkValidity() && done(item)}
+      onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (e.currentTarget.reportValidity()) done(item); } }}
+    />
+  {:else}
+    {#if strong}<strong>{item.as}</strong>{:else}<span>{item.as}</span>{/if}
+  {/if}
+{/snippet}
+{#snippet pencil(item)}
+  <button type="button" class="quiet" aria-label={t('{0} umbenennen', item.as)} title={t('Umbenennen')} onclick={() => { item.editing = true; error = ''; }}>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" /></svg>
+  </button>
+{/snippet}
 
 <button onclick={() => input.click()}>{t('Ordner hochladen')}</button>
 <input bind:this={input} type="file" webkitdirectory multiple tabindex="-1" aria-label={t('Ordner zum Hochladen')} onchange={picked} />
@@ -53,18 +80,26 @@
           <div class="head">
             <label>
               <input type="checkbox" checked={on === p.groups.length} indeterminate={on > 0 && on < p.groups.length} onchange={(e) => p.groups.forEach((g) => (g.on = e.currentTarget.checked))} />
-              <strong>{p.name}</strong>
+              {@render title(p, true)}
             </label>
             {#if !nested}<span class="muted">{books(p.groups[0].count)}</span>{/if}
+            {@render pencil(p)}
             <button type="button" class="quiet" aria-label={t('{0} aus der Auswahl nehmen', p.name)} onclick={() => picks.splice(i, 1)}>✕</button>
           </div>
           {#if nested}
             <ul>
               {#each p.groups as group (group.name)}
-                <li><label><input type="checkbox" bind:checked={group.on} /><span>{group.name || t('Dateien direkt darin')}</span><span class="muted">{books(group.count)}</span></label></li>
+                <li class="head">
+                  <label>
+                    <input type="checkbox" bind:checked={group.on} />
+                    {#if group.name}{@render title(group)}{:else}<span>{t('Dateien direkt darin')}</span>{/if}
+                  </label>
+                  <span class="muted">{books(group.count)}</span>
+                  {#if group.name}{@render pencil(group)}{/if}
+                </li>
               {/each}
             </ul>
-            <label class="keep"><input type="checkbox" bind:checked={p.keep} /><span>{t('Ordner „{0}“ selbst mit anlegen', p.name)}</span></label>
+            <label class="keep"><input type="checkbox" bind:checked={p.keep} /><span>{t('Ordner „{0}“ selbst mit anlegen', p.as)}</span></label>
           {/if}
         </section>
       {:else}
@@ -86,14 +121,17 @@
   input[type='checkbox'] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent); }
   dialog { width: min(560px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
   dialog::backdrop { background: #0009; }
-  .picks { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .picks { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
   .picks > p { padding: 14px; }
   section + section { border-top: 1px solid var(--line); }
   .head { display: flex; align-items: center; gap: 10px; padding-right: 4px; }
   .head > label { flex: 1; min-width: 0; }
   label { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; color: var(--ink); font-size: 1rem; cursor: pointer; }
   label span, strong { min-width: 0; overflow-wrap: anywhere; }
-  label .muted { margin-left: auto; flex: none; }
+  .head .muted { flex: none; }
+  .head button { flex: none; padding: 0 12px; }
+  .title { flex: 1; min-width: 0; min-height: 36px; }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
   ul { list-style: none; margin: 0; padding: 0 0 0 24px; }
   .keep { border-top: 1px dashed var(--line); }
   .end { justify-content: flex-end; }
