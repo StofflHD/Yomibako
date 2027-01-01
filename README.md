@@ -151,6 +151,8 @@ Als Admin auf der Seite einer Serie auf **Bearbeiten** tippen. Eigene Angaben ge
 
 Unter **Verwaltung → Metadaten von AniList** einschalten, dann die Serien nacheinander zuordnen oder auf der Seite einer Serie auf **Bearbeiten** tippen. Yomibako sucht nur, wenn du es anstößt, und übernimmt nur, was du bestätigst. Übertragen wird allein der Suchbegriff. Serien in geschützten Ordnern sind ausgenommen. Deine Dateien und Ordnernamen bleiben unverändert, die Daten liegen in der Datenbank. Der Container braucht dafür Internetzugang.
 
+Unter **Cover der Serien** stellst du dort für alle Serien ein, ob das Cover von AniList oder das aus dem Buch erscheint. Selbst hochgeladene Cover haben immer Vorrang.
+
 Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
 
 ### Sichern

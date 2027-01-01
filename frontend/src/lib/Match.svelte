@@ -10,6 +10,9 @@
   let q = $state(untrack(() => series.title.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() || series.title));
   let results = $state(null);
   let cover = $state(true);
+  // Gilt für alle das Cover aus dem Buch, stellt sich die Frage hier nicht.
+  let ask = $state(false);
+  api.get('/admin/metadata').then((data) => (ask = data.covers === 'anilist'));
   let busy = $state(false);
   let error = $state('');
 
@@ -59,7 +62,7 @@
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if results?.length}
-    <label class="check"><input type="checkbox" bind:checked={cover} />{t('Cover mit übernehmen')}</label>
+    {#if ask}<label class="check"><input type="checkbox" bind:checked={cover} />{t('Cover mit übernehmen')}</label>{/if}
     <ul class="list">
       {#each results as media (media.id)}
         <li>

@@ -184,6 +184,18 @@ def enable(db: sqlite3.Connection, on: bool) -> None:
         db.execute("INSERT OR REPLACE INTO settings VALUES ('anilist', ?)", (str(int(on)),))
 
 
+def book_covers(db: sqlite3.Connection) -> bool:
+    """Ob Serien trotz Zuordnung das Cover aus dem Buch zeigen."""
+    return bool(
+        db.execute("SELECT 1 FROM settings WHERE key = 'covers' AND value = 'book'").fetchone()
+    )
+
+
+def choose_covers(db: sqlite3.Connection, source: str) -> None:
+    with db:
+        db.execute("INSERT OR REPLACE INTO settings VALUES ('covers', ?)", (source,))
+
+
 def store(db: sqlite3.Connection, series_id: int, media: dict, cover: bool) -> None:
     search = "\n".join([media["title"], *media["other_titles"], media["writer"]]).casefold()
     with db:

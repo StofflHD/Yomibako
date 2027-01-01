@@ -269,6 +269,16 @@ test('Metadaten von AniList übernehmen', async ({ page, context }) => {
   await expect(page.getByText('Kursiv & mehr.')).toBeVisible();
   await expect(page.getByText('Komödie, Drama, Abgeschlossen, insgesamt 7 Bände')).toBeVisible();
   await expect(page.locator('img.cover')).toHaveAttribute('src', /series/);
+  // Für alle Serien auf das Cover aus dem Buch umstellen und zurück
+  for (const [source, url] of [['Aus dem Buch', /books/], ['Von AniList', /series/]]) {
+    await page.goto('/#/admin');
+    await panel.getByLabel(source).check();
+    await expect(page.getByText('Gespeichert.')).toBeVisible();
+    await expect(panel.getByLabel(source)).toBeChecked();
+    await page.goto('/#/library');
+    await page.getByRole('link', { name: 'Glasstadt' }).click();
+    await expect(page.locator('img.cover')).toHaveAttribute('src', url);
+  }
   // Die Übersetzung von Hand verbessern
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
   await expect(page.getByLabel('Beschreibung')).toHaveValue(/^Deutsch: Erste Zeile/);

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.23.0
+
+- In der Verwaltung wählen, ob Serien das Cover von AniList oder das aus dem Buch zeigen.
+
 ## 0.22.0
 
 - Ordner lassen sich schon vor dem Hochladen umbenennen.

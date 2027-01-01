@@ -431,5 +431,9 @@
   "„{0}“ käme zweimal vor. Gib einem der Ordner einen anderen Namen.": "“{0}” would exist twice. Give one of the folders a different name.",
   "Neuer Name für {0}": "New name for {0}",
   "Ohne Schrägstrich und nicht mit Punkt oder @ am Anfang": "No slashes, and not starting with a dot or @",
-  "{0} umbenennen": "Rename {0}"
+  "{0} umbenennen": "Rename {0}",
+  "Cover der Serien": "Series covers",
+  "Von AniList": "From AniList",
+  "Aus dem Buch": "From the book",
+  "Selbst hochgeladene Cover haben immer Vorrang. Ohne Cover von AniList erscheint das aus dem Buch.": "Covers you uploaded always take precedence. Without a cover from AniList, the one from the book is shown."
 }

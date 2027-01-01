@@ -79,6 +79,34 @@ def test_match_and_remove(client, server, app):
     assert [s["title"] for s in client.get(URL).json()["open"]] == ["Einzelband"]
 
 
+def test_choose_where_covers_come_from(client, server, reader):
+    client.put(URL, json={"enabled": True})
+    number = series_id(client)
+
+    def art():
+        listed = next(s["art"] for s in reader.get("/api/series").json() if s["id"] == number)
+        assert listed == reader.get(f"/api/series/{number}").json()["art"]
+        return listed
+
+    assert client.get(URL).json()["covers"] == "anilist"
+    client.put(f"{URL}/{number}", json={"anilist_id": 11, "cover": True})
+    assert art() == 11
+    assert client.put(f"{URL}/covers", json={"source": "book"}).status_code == 204
+    assert client.get(URL).json()["covers"] == "book" and art() is None
+    # Auch später Zugeordnetes lässt sich zurückstellen, ohne neu zuzuordnen.
+    client.put(f"{URL}/{number}", json={"anilist_id": 5, "cover": True})
+    assert art() is None
+    image = io.BytesIO()
+    Image.new("RGB", (40, 60), "red").save(image, "PNG")
+    client.put(f"/api/admin/series/{number}/cover", content=image.getvalue())
+    assert art().startswith("eigen-")
+    client.delete(f"/api/admin/series/{number}/cover")
+    client.put(f"{URL}/covers", json={"source": "anilist"})
+    assert art() == 5
+    assert client.put(f"{URL}/covers", json={"source": "x"}).status_code == 422
+    assert reader.put(f"{URL}/covers", json={"source": "book"}).status_code == 403
+
+
 def test_cover_falls_back_to_the_book(client, server):
     client.put(URL, json={"enabled": True})
     number = series_id(client)

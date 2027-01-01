@@ -251,7 +251,9 @@ def end_session(session_id: int, user: Account, db: Db):
 # Kennung des Covers, wenn es nicht aus dem Buch kommt; Teil der Bild-URL
 ART = """
     CASE WHEN e.cover IS NOT NULL THEN 'eigen-' || e.cover_version
-         WHEN m.cover_url != '' THEN m.anilist_id END AS art
+         WHEN m.cover_url != '' AND NOT EXISTS
+             (SELECT 1 FROM settings WHERE key = 'covers' AND value = 'book')
+         THEN m.anilist_id END AS art
 """
 BOOK_COLUMNS = f"""
     b.id, b.shelf_id AS series_id, b.path, b.title, b.position, b.page_count, b.error, b.added_at,
@@ -1131,12 +1133,25 @@ def check_series(db: sqlite3.Connection, series_id: int) -> None:
 
 @api.get("/admin/metadata")
 def show_metadata(admin: Admin, db: Db):
-    return {"enabled": anilist.enabled(db), "open": anilist.open_series(db)}
+    return {
+        "enabled": anilist.enabled(db),
+        "covers": "book" if anilist.book_covers(db) else "anilist",
+        "open": anilist.open_series(db),
+    }
 
 
 @api.put("/admin/metadata", status_code=204)
 def switch_metadata(body: Switch, admin: Admin, db: Db):
     anilist.enable(db, body.enabled)
+
+
+class CoverSource(BaseModel):
+    source: Literal["anilist", "book"]
+
+
+@api.put("/admin/metadata/covers", status_code=204)
+def choose_covers(body: CoverSource, admin: Admin, db: Db):
+    anilist.choose_covers(db, body.source)
 
 
 @api.get("/admin/metadata/untranslated")
