@@ -243,20 +243,22 @@ def open_series(db: sqlite3.Connection) -> list[dict]:
 
 
 def untranslated(db: sqlite3.Connection) -> list[dict]:
+    """Auch von Comic Vine; dessen Nummern stehen in source mit einem Minus."""
     rows = db.execute(
-        "SELECT series_id, anilist_id, summary FROM metadata"
+        "SELECT series_id, coalesce(anilist_id, -comicvine_id) AS source, summary FROM metadata"
         " WHERE summary != '' AND summary_de = '' AND series_id NOT IN ("
         "   SELECT series_id FROM edits WHERE summary_de IS NOT NULL) ORDER BY series_id"
     )
     return [dict(r) for r in rows]
 
 
-def store_translation(db: sqlite3.Connection, series_id: int, anilist_id: int, text: str) -> None:
+def store_translation(db: sqlite3.Connection, series_id: int, source: int, text: str) -> None:
     """Gilt nur, wenn die Serie inzwischen nicht anders zugeordnet wurde."""
     with db:
         db.execute(
-            "UPDATE metadata SET summary_de = ? WHERE series_id = ? AND anilist_id = ?",
-            (text, series_id, anilist_id),
+            "UPDATE metadata SET summary_de = ? WHERE series_id = ?"
+            " AND coalesce(anilist_id, -comicvine_id) = ?",
+            (text, series_id, source),
         )
 
 

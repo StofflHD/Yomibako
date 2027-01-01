@@ -8,7 +8,7 @@ import re
 from collections import defaultdict
 from pathlib import PurePosixPath
 
-from .archive import clean_name, file_stem
+from .archive import clean_name, file_stem, is_year
 
 NUMBER = r"\s*(\d{1,4})(\.\d+)?(?:(?:-|\s*-\s*(?:%s)\s*)(\d{1,4})(?![\d.]))?(?!\d)"
 VOLUME_WORDS = r"v|vol\.?|volume|band|bd\.?|tome"
@@ -36,8 +36,11 @@ def numbers(path: str, kind: str, info: dict) -> tuple[str, str, set[int]] | Non
                 value = float(info[key])
             except ValueError:
                 continue
-            # US-Comics tragen als Band das Erscheinungsjahr ein.
+            if is_year(info[key]):
+                continue
             if 0 <= value < 1900:
+                # Eine Heftnummer ist kein Kapitel.
+                sort = "numbers" if is_year(info.get("volume", "")) else sort
                 return sort, "", {int(value)} if value.is_integer() else set()
         elif match := pattern.search(name):
             first, fraction, last = match.groups()
@@ -68,7 +71,11 @@ def find(books: list[tuple[str, str, dict, bool]]) -> dict[str, list[list[int]]]
             continue
         # Kapitel und bloße Zahlen fangen nicht immer bei 1 an, Bände schon.
         start = 1 if sort == "volumes" else min(shown)
-        missing = [n for n in range(start, max(shown)) if n not in present[sort, prefix]]
+        known = present[sort, prefix]
+        if sort == "numbers" and not prefix:
+            # Sind nur manche Hefte zugeordnet, zählen die übrigen nach ihrem Dateinamen mit.
+            known = set().union(*(v for (s, _), v in present.items() if s == sort))
+        missing = [n for n in range(start, max(shown)) if n not in known]
         for number in missing:
             ranges = result.setdefault(sort, [])
             if ranges and ranges[-1][1] == number - 1:

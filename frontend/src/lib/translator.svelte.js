@@ -1,4 +1,4 @@
-// Übersetzt Beschreibungen von AniList ins Deutsche. Das macht der Browser des
+// Übersetzt Beschreibungen von AniList und Comic Vine ins Deutsche. Das macht der Browser des
 // Admins einmal; der Server merkt sich das Ergebnis für alle.
 import { api } from './api.js';
 import { language, tr } from './i18n.svelte.js';
@@ -63,9 +63,9 @@ async function run() {
     const open = await api.get('/admin/metadata/untranslated');
     translator.error = '';
     translator.left = open.length;
-    for (const { series_id, anilist_id, summary } of open) {
+    for (const { series_id, source, summary } of open) {
       const text = await toGerman(summary);
-      await api.put(`/admin/metadata/${series_id}/translation`, { anilist_id, text });
+      await api.put(`/admin/metadata/${series_id}/translation`, { source, text });
       translator.left -= 1;
     }
   } catch (error) {

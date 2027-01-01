@@ -26,7 +26,7 @@ test('Der Admin-Bereich verlangt eine Anmeldung', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Verwaltung' })).toBeVisible();
   await page.getByRole('link', { name: 'Konto' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).first().click();
-  await expect(page.getByRole('link', { name: 'Anmelden' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Anmelden' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Verwaltung' })).toHaveCount(0);
 });
 
@@ -311,6 +311,67 @@ test('Metadaten von AniList übernehmen', async ({ page, context }) => {
   await expect(page.getByText('Kursiv & mehr.')).toHaveCount(0);
   await page.goto('/#/admin');
   await panel.getByLabel('AniList verwenden').uncheck();
+});
+
+test('Comic über Comic Vine zuordnen, Angaben ändern und in die Datei schreiben', async ({ page, browser }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  await login(page, '/#/admin');
+  const panel = page.getByRole('region', { name: 'Comic Vine' });
+  await panel.getByLabel('API-Schlüssel').fill('falsch');
+  await panel.getByRole('button', { name: 'Prüfen und speichern' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('Comic Vine kennt diesen Schlüssel nicht.');
+  await panel.getByLabel('API-Schlüssel').fill('richtig');
+  await panel.getByRole('button', { name: 'Prüfen und speichern' }).click();
+  await panel.getByRole('link', { name: /zuordnen/ }).click();
+  await page.getByRole('button', { name: /automatisch zuordnen/ }).click();
+  await expect(page.getByText('1 von 2 Büchern zugeordnet')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('link', { name: 'Nachtfalke' }).click();
+  await expect(page.getByRole('link', { name: /Nr. 1: Folge 1/ })).toBeVisible();
+
+  // Das Heft mit abweichendem Cover von Hand
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Bei Comic Vine suchen' }).click();
+  await page.getByRole('button', { name: 'Nachtfalke (2016) auswählen' }).click();
+  await expect(page.getByText('Cover passt')).toBeVisible();
+  await expect(page.getByText('Cover weicht ab, bitte vergleichen')).toBeVisible();
+  await expect.poll(() => page.locator('li.pair img').nth(1).evaluate((img) => img.naturalWidth)).toBe(200);
+  await page.getByRole('button', { name: '2 Hefte übernehmen' }).click();
+  await expect(page.getByRole('heading', { name: 'Nachtfalke (2016)' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Nr. 2: Folge 2/ })).toBeVisible();
+  await expect(page.getByText('Beispielverlag, 2016, insgesamt 12 Hefte')).toBeVisible();
+
+  // Ein Buch ändern, schreiben, umbenennen
+  await page.getByRole('button', { name: 'Angaben zu Nr. 1: Folge 1' }).click();
+  await page.getByLabel('Titel', { exact: true }).fill('Der Anfang');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Nr. 1: Der Anfang/ })).toBeVisible();
+  await page.getByRole('button', { name: 'In die Datei schreiben' }).click();
+  await expect(page.getByRole('button', { name: 'Zurücksetzen' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Datei danach benennen' }).click();
+  await expect(page.getByText('Nachtfalke (2016) 001.cbz')).toBeVisible();
+
+  // Alle Bücher auf einmal
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByRole('region', { name: 'Angaben aller Bücher' }).getByRole('button', { name: 'Öffnen' }).click();
+  await page.getByRole('region', { name: 'Angaben aller Bücher' }).getByText('Weitere Angaben').click();
+  await page.getByRole('region', { name: 'Angaben aller Bücher' }).getByLabel('Schlagwörter').fill('Nacht');
+  await page.getByRole('region', { name: 'Angaben aller Bücher' }).getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('Gespeichert.')).toBeVisible();
+
+  // Leser sehen die Angaben, aber keinen Editor.
+  const other = await browser.newContext({ locale: 'de-DE' });
+  const reader = await other.newPage();
+  await reader.goto(page.url());
+  await reader.getByRole('button', { name: 'Angaben zu Nr. 2: Folge 2' }).click();
+  await expect(reader.getByText('What happens & why.')).toBeVisible();
+  await expect(reader.getByText('Falke, Eule')).toBeVisible();
+  await expect(reader.getByText('Nacht', { exact: true })).toBeVisible();
+  await expect(reader.getByRole('button', { name: 'Speichern', exact: true })).toHaveCount(0);
+  await other.close();
+
+  await page.goto('/#/admin');
+  await panel.getByRole('button', { name: 'Schlüssel entfernen' }).click();
+  await expect(panel.getByLabel('API-Schlüssel')).toBeVisible();
 });
 
 test('Serie von Hand bearbeiten', async ({ page }) => {

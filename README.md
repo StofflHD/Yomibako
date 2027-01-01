@@ -17,7 +17,7 @@ SQLite-Datei, kein Docker, keine Telemetrie, keine Verbindung ins Internet.
 - **Zugriff einschränken:** Einzelne Ordner nur für bestimmte Konten freigeben oder das Lesen ganz an eine Anmeldung binden
 - **Konten, wenn du willst:** für denselben Lesestand auf mehreren Geräten. Der Admin legt sie an.
 - **Weiterlesen:** an der letzten Stelle, am Bandende geht es direkt mit dem nächsten Band weiter. Die Liste auf der Startseite lässt sich aufräumen. Kommt in einer angefangenen Serie ein Band dazu, ist er als „Neu“ markiert, bis du ihn öffnest, höchstens 30 Tage.
-- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList. Titel, Autor, Beschreibung und Cover lassen sich von Hand ändern.
+- **Bibliothek:** automatischer Scan, Suche, Filter und Metadaten aus `ComicInfo.xml`, auf Wunsch auch von AniList (Mangas) und Comic Vine (Comics). Alle Angaben lassen sich von Hand ändern und bei lokalen Büchern in die Datei schreiben.
 - **Favoriten und Leselisten:** Bände aus beliebigen Serien in eigener Reihenfolge lesen.
 - **Aufgeräumt:** Serien ausblenden, die dich nicht interessieren. Lücken wie „Band 4 fehlt“ stehen auf der Seite der Serie.
 - **Dateiverwaltung:** Der Admin kann Bücher im Browser hochladen, in Ordner sortieren, umbenennen und löschen. Sie liegen im Container und sind auch ohne NAS lesbar.
@@ -153,16 +153,27 @@ Mangas blättern von rechts nach links, Comics von links nach rechts. Yomibako e
 
 1. die Angabe `Manga` in `ComicInfo.xml`
 2. ein Ordner namens `Comics` oder `Manga`, in dem die Serie liegt, etwa `/mnt/manga/Comics/Meine Serie`
-3. das Herkunftsland, wenn die Serie AniList zugeordnet ist
+3. die Zuordnung: bei AniList das Herkunftsland, bei Comic Vine immer von links nach rechts
 4. die Seiten: Sind sie überwiegend farbig, gilt die Serie als Comic
 
-Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, ob eine Serie auf der Startseite und in der Bibliothek bei den Mangas oder den Comics steht. Ohne einen solchen Ordner zählt dort alles als Manga, was AniList zugeordnet ist.
+Als Ordnername gehen `Comic`, `Comics`, `Comic's`, `Manga`, `Mangas` und `Manga's`, groß oder klein geschrieben. Danach richtet sich auch, ob eine Serie auf der Startseite und in der Bibliothek bei den Mangas oder den Comics steht. Ohne einen solchen Ordner zählt dort alles als Manga, was AniList zugeordnet ist, und als Comic, was Comic Vine zugeordnet ist.
 
 Die Seiten sieht sich Yomibako einmal nach dem Einlesen im Hintergrund an. Bei Comics in Schwarz-Weiß und farbigen Mangas liegt er falsch. Dann hilft der Ordnername, oder der Admin legt die Leserichtung auf der Seite der Serie unter **Bearbeiten** für alle fest. Jeder kann sie außerdem im Reader unter **Ansicht** für sich ändern.
 
 ### Serien bearbeiten
 
-Als Admin auf der Seite einer Serie auf **Bearbeiten** tippen. Eigene Angaben gehen denen von AniList und aus `ComicInfo.xml` vor und bleiben bei jedem Scan erhalten. Ein geleertes Feld stellt die automatische Angabe wieder her. Bearbeitet wird die Beschreibung in der Sprache, in der du Yomibako gerade nutzt. Die Dateien selbst ändert Yomibako nicht.
+Als Admin auf der Seite einer Serie auf **Bearbeiten** tippen. Eigene Angaben gehen denen von AniList und aus `ComicInfo.xml` vor und bleiben bei jedem Scan erhalten. Ein geleertes Feld stellt die automatische Angabe wieder her. Bearbeitet wird die Beschreibung in der Sprache, in der du Yomibako gerade nutzt. Die Dateien selbst ändert Yomibako dabei nicht.
+
+### Angaben zu Büchern
+
+Als Admin auf der Seite einer Serie bei einem Buch auf **Angaben** tippen. Dort stehen alle Felder aus `ComicInfo.xml`, etwa Serie, Nummer, Autor, Zeichner, Verlag, Genre und Figuren. Unter **Bearbeiten → Angaben aller Bücher** änderst du ein Feld für die ganze Serie auf einmal. Leser sehen die Angaben, ohne sie ändern zu können.
+
+Gespeichert wird in Yomibako, und das übersteht jeden Scan. **Zurücksetzen** zeigt wieder, was in der Datei steht. Bei CBZ im lokalen Ordner gibt es zwei weitere Knöpfe:
+
+- **In die Datei schreiben** legt die Angaben als `ComicInfo.xml` im Archiv ab, damit auch andere Programme sie lesen. Die Seiten bleiben unverändert: Yomibako schreibt erst eine Kopie, prüft sie und ersetzt dann das Original.
+- **Datei danach benennen** macht daraus zum Beispiel `Batman (2016) 012.cbz` oder `Blume Band 03.cbz`. Lesestand und Lesezeichen bleiben erhalten.
+
+Dateien auf dem NAS ändert Yomibako nie.
 
 ### CBR und CB7 in CBZ umwandeln
 
@@ -179,6 +190,16 @@ Unter **Verwaltung → Metadaten von AniList** einschalten, dann die Serien nach
 Unter **Cover der Serien** stellst du dort für alle Serien ein, ob das Cover von AniList oder das aus dem Buch erscheint. Selbst hochgeladene Cover haben immer Vorrang.
 
 Steht Yomibako auf Deutsch, übersetzt der Browser des Admins die englischen Beschreibungen, und der Server speichert das Ergebnis für alle. Die Texte gehen dabei an keinen Übersetzungsdienst. Das Sprachmodell stammt aus Firefox; der Container lädt es beim ersten Mal von Mozilla (`storage.googleapis.com`, rund 25 MB). Die Übersetzung ist automatisch und manchmal holprig, das Original ist einen Klick entfernt.
+
+### Comicdaten von Comic Vine
+
+AniList kennt fast nur Mangas. Für westliche Comics holt Yomibako die Angaben von [Comic Vine](https://comicvine.gamespot.com). Dafür brauchst du einen kostenlosen Schlüssel: bei Comic Vine ein Konto anlegen, ihn auf [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api/) abholen und unter **Verwaltung → Comicdaten von Comic Vine** eintragen.
+
+Danach ordnet **Comics zuordnen** die Sammlung automatisch zu. Übernommen wird nur, wo Name, Nummer und Cover passen. Den Rest ordnest du selbst zu, mit beiden Covern nebeneinander. Das geht auch auf der Seite einer Serie unter **Bearbeiten**.
+
+Comic Vine erlaubt etwa 200 Abfragen in der Stunde, und jedes Heft braucht eine. Eine große Sammlung dauert deshalb mehrere Anläufe. Die Texte zu den einzelnen Heften sind englisch. Yomibako sucht nur, wenn du es anstößt; Serien in geschützten Ordnern sind ausgenommen. Der Container braucht Internetzugang.
+
+Das Vorgehen beim Zuordnen stammt von [ComicTagger](https://github.com/comictagger/comictagger).
 
 ### Server-Einstellungen
 

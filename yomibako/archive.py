@@ -31,6 +31,47 @@ MAX_IMAGE_BYTES = 100 * 1024 * 1024  # Schutz vor ZIP-Bomben
 SMALL, SMALL_WIDE = 1200, 2000
 MAX_WEBP = 16383  # größer kann WebP nicht
 MAX_INFO_BYTES = 1024 * 1024
+# Feld → Name in ComicInfo.xml
+FIELDS = {
+    "series": "Series",
+    "title": "Title",
+    "number": "Number",
+    "count": "Count",
+    "volume": "Volume",
+    "year": "Year",
+    "month": "Month",
+    "day": "Day",
+    "writer": "Writer",
+    "penciller": "Penciller",
+    "inker": "Inker",
+    "colorist": "Colorist",
+    "letterer": "Letterer",
+    "cover_artist": "CoverArtist",
+    "editor": "Editor",
+    "translator": "Translator",
+    "publisher": "Publisher",
+    "imprint": "Imprint",
+    "genre": "Genre",
+    "tags": "Tags",
+    "language": "LanguageISO",
+    "format": "Format",
+    "age_rating": "AgeRating",
+    "story_arc": "StoryArc",
+    "characters": "Characters",
+    "teams": "Teams",
+    "locations": "Locations",
+    "web": "Web",
+    "notes": "Notes",
+    "summary": "Summary",
+}
+# Ganze Zahlen mit ihrem erlaubten Bereich
+NUMBERS = {
+    "count": (1, 99_999),
+    "volume": (0, 9999),
+    "year": (1, 9999),
+    "month": (1, 12),
+    "day": (1, 31),
+}
 
 
 class BookError(Exception):
@@ -177,7 +218,7 @@ class Book:
             return {}
         if self._zip or self._rar:
             names = self._zip.namelist() if self._zip else self._rar_files()
-            name = next((n for n in names if n.lower().endswith("comicinfo.xml")), None)
+            name = info_name(names)
         else:
             name = "ComicInfo.xml" if (self.path / "ComicInfo.xml").is_file() else None
         if not name:
@@ -286,6 +327,10 @@ def _open_image(source) -> Image.Image:
         return Image.open(source)
 
 
+def info_name(names: list[str]) -> str | None:
+    return next((n for n in names if n.lower().endswith("comicinfo.xml")), None)
+
+
 def parse_info(raw: bytes) -> dict:
     root = ElementTree.fromstring(raw)
     values = {
@@ -293,26 +338,21 @@ def parse_info(raw: bytes) -> dict:
         for child in root
         if child.text and child.text.strip()
     }
-    info = {
-        key: values[tag][:5000]
-        for key, tag in {
-            "series": "Series",
-            "title": "Title",
-            "number": "Number",
-            "volume": "Volume",
-            "writer": "Writer",
-            "summary": "Summary",
-        }.items()
-        if tag in values
-    }
-    if info.get("volume") == "-1":  # Vorgabewert mancher Programme für „unbekannt“
-        del info["volume"]
+    info = {key: values[tag][:5000] for key, tag in FIELDS.items() if tag in values}
+    for key in NUMBERS:
+        if info.get(key) == "-1":  # Vorgabewert mancher Programme für „unbekannt“
+            del info[key]
     manga = values.get("Manga")
     if manga in ("Yes", "YesAndRightToLeft"):
         info["direction"] = "rtl"
     elif manga == "No":
         info["direction"] = "ltr"
     return info
+
+
+def is_year(volume: str) -> bool:
+    """US-Comics tragen als Band das Jahr ein, in dem die Serie begann."""
+    return bool(re.fullmatch(r"(19|20)\d\d", volume))
 
 
 def file_stem(path: PurePosixPath, info: dict) -> str:
@@ -324,10 +364,11 @@ def book_title(path: str, kind: str, info: dict) -> str:
     pure = PurePosixPath(path)
     stem = file_stem(pure, info) if kind == "zip" else pure.name
     parts = []
-    if "volume" in info:
+    comic = is_year(info.get("volume", ""))
+    if "volume" in info and not comic:
         parts.append(f"Band {info['volume']}")
     if "number" in info:
-        parts.append(f"Kapitel {info['number']}")
+        parts.append(f"Nr. {info['number']}" if comic else f"Kapitel {info['number']}")
     label = ", ".join(parts)
     if "title" in info:
         return f"{label}: {info['title']}" if label else info["title"]

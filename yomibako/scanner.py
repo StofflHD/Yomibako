@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from . import db as database
-from . import direction, edits, rar
+from . import direction, edits, rar, tags
 from .access import follow_renames
 from .archive import (
     ARCHIVE_TYPES,
@@ -31,6 +31,7 @@ from .archive import (
     dumps,
     file_stem,
     is_image,
+    is_year,
     natural_key,
 )
 from .config import Config
@@ -225,7 +226,7 @@ def scan(
     for path in sorted(found, key=natural_key):
         item, row = found[path], known.get(path)
         unchanged = row and stamp(row["kind"], row["size"], row["mtime"]) == item.fingerprint
-        if unchanged and not (retry_broken and row["error"]):
+        if unchanged and not row["reread"] and not (retry_broken and row["error"]):
             if row["missing"]:
                 with db:
                     db.execute("UPDATE books SET missing = 0 WHERE id = ?", (row["id"],))
@@ -237,6 +238,8 @@ def scan(
         if content["error"] and not root.is_dir():
             # Verbindung weg: Das Buch ist nicht kaputt, es kommt beim nächsten Scan dran.
             raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
+        own = json.loads(old["edits"]) if old else {}
+        info = tags.effective(content["info"], own)
         with db:
             # Wurde der ganze Serienordner umbenannt, behält die Serie ihre
             # Identität und damit die Reader-Einstellungen.
@@ -248,8 +251,10 @@ def scan(
                 "kind": item.kind,
                 "size": item.size,
                 "mtime": item.mtime,
-                "title": book_title(path, item.kind, content["info"]),
-                "info": dumps(content["info"]),
+                "title": book_title(path, item.kind, info),
+                "info": dumps(info),
+                "file_info": dumps(content["info"]),
+                "reread": 0,
                 "pages": dumps(content["pages"]),
                 "page_count": len(content["pages"]),
                 "dimensions": None,
@@ -366,8 +371,12 @@ def refresh_series(db: sqlite3.Connection, series_id: int) -> None:
     names = {i["series"] for i in infos if "series" in i}
     path = PurePosixPath(series["path"])
     is_file = books[0]["path"] == series["path"] and books[0]["kind"] == "zip"
+    volumes = {i.get("volume", "") for i in infos}
+    # „Batman“ gab es oft: Das Jahr hält die Reihen auseinander.
+    year = volumes.pop() if len(volumes) == 1 else ""
+    suffix = f" ({year})" if is_year(year) else ""
     title = (
-        names.pop()
+        names.pop().removesuffix(suffix) + suffix
         if len(names) == 1
         else clean_name(file_stem(path, infos[0]) if is_file else path.name)
     )

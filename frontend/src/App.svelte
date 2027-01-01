@@ -6,6 +6,7 @@
   import { app, toast } from './lib/state.svelte.js';
   import Admin from './pages/Admin.svelte';
   import Bookmarks from './pages/Bookmarks.svelte';
+  import ComicVine from './pages/ComicVine.svelte';
   import Files from './pages/Files.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
@@ -44,7 +45,7 @@
   });
 
   const pages = { '': Home, library: Library, series: Series, bookmarks: Bookmarks, lists: Lists, offline: Offline, settings: Settings };
-  const adminPages = { files: Files, trash: Trash, admin: Admin, metadata: Metadata };
+  const adminPages = { files: Files, trash: Trash, admin: Admin, metadata: Metadata, comicvine: ComicVine };
   const admin = $derived(app.user?.role === 'admin');
   const guest = $derived(app.user?.role === 'guest');
   const closed = $derived(guest && app.user.login_required && !app.offline);

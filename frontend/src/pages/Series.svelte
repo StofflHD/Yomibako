@@ -3,6 +3,9 @@
   import { api, coverUrl, seriesCoverUrl } from '../lib/api.js';
   import { translateMissing } from '../lib/translator.svelte.js';
   import AddToList from '../lib/AddToList.svelte';
+  import BookDetails from '../lib/BookDetails.svelte';
+  import BookTags from '../lib/BookTags.svelte';
+  import ComicMatch from '../lib/ComicMatch.svelte';
   import EditSeries from '../lib/EditSeries.svelte';
   import Match from '../lib/Match.svelte';
   import { isSaved, offline, removeBooks, saveBook } from '../lib/offline.svelte.js';
@@ -16,14 +19,19 @@
   load();
   async function translate() {
     await translateMissing();
-    if (series?.anilist_id && !series.translated) await load();
+    if ((series?.anilist_id || series?.comicvine_id) && !series.translated) await load();
   }
-  let metadata = $state(false); // AniList eingeschaltet, nur für Admins
-  if (app.user.role === 'admin') api.get('/admin/metadata').then((r) => {
-    metadata = r.enabled;
-    if (metadata) translate();
-  }, () => {});
   const admin = app.user.role === 'admin';
+  // Eingeschaltete Quellen, nur für Admins
+  let metadata = $state(false);
+  let comicvine = $state(false);
+  if (admin) Promise.all([api.get('/admin/metadata'), api.get('/admin/comicvine')]).then(([anilist, vine]) => {
+    metadata = anilist.enabled;
+    comicvine = vine.enabled;
+    if (metadata || comicvine) translate();
+  }, () => {});
+  let details = $state(null); // Buch, dessen Angaben offen sind
+  let everything = $state(false);
   let editing = $state(false);
   let picker = $state();
   async function favorite() {
@@ -83,8 +91,13 @@
       </div>
       {#if series.info.url}
         <p class="muted">
-          {[...series.info.genres.map(tr), tr(series.info.status), series.info.volumes && t('insgesamt {0} Bände', series.info.volumes)].filter(Boolean).join(', ')}
-          <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
+          {#if series.comicvine_id}
+            {[series.info.publisher, series.info.year, series.info.count && t('insgesamt {0} Hefte', series.info.count)].filter(Boolean).join(', ')}
+            <a href={series.info.url} target="_blank" rel="noreferrer">Comic Vine</a>
+          {:else}
+            {[...series.info.genres.map(tr), tr(series.info.status), series.info.volumes && t('insgesamt {0} Bände', series.info.volumes)].filter(Boolean).join(', ')}
+            <a href={series.info.url} target="_blank" rel="noreferrer">AniList</a>
+          {/if}
         </p>
       {/if}
       {#if series.summary || series.summary_de}
@@ -118,6 +131,17 @@
           <p class="muted">{t('Von Hand geänderte Angaben bleiben dabei erhalten.')}</p>
           <Match {series} matched={!!series.anilist_id} onchange={() => { editing = false; translate(); return load(); }} />
         </section>{/if}
+        {#if comicvine}<section class="panel stack" aria-label={t('Comic Vine')}>
+          <h2>{t('Von Comic Vine übernehmen')}</h2>
+          <ComicMatch {series} matched={!!series.comicvine_id} onchange={() => { editing = false; translate(); return load(); }} />
+        </section>{/if}
+        {#if series.books.length > 1}<section class="panel stack" aria-label={t('Angaben aller Bücher')}>
+          <div class="row spread">
+            <h2>{t('Angaben aller Bücher')}</h2>
+            <button class="quiet" onclick={() => (everything = !everything)} aria-expanded={everything}>{everything ? t('Schließen') : t('Öffnen')}</button>
+          </div>
+          {#if everything}<BookTags series={id} onchange={load} />{/if}
+        </section>{/if}
       {/if}
       {#if !series.books.every((b) => b.available)}
         <p class="away">{t('Die blassen Bücher liegen auf dem NAS und sind gerade nicht erreichbar. Lesbar sind sie, sobald es wieder an ist.')}</p>
@@ -145,6 +169,9 @@
                 </span>
               </a>
               <div class="actions">
+                {#if admin || book.described}
+                  <button class="quiet muted" onclick={() => (details = details === book.id ? null : book.id)} aria-expanded={details === book.id} aria-label={t('Angaben zu {0}', book.title)}>{t('Angaben')}</button>
+                {/if}
                 <button class="quiet muted" onclick={() => mark(book)} aria-label={t('{0} als {1} markieren', book.title, book.completed ? t('ungelesen') : t('gelesen'))}>
                   {t('Als {0} markieren', book.completed ? t('ungelesen') : t('gelesen'))}
                 </button>
@@ -155,6 +182,11 @@
                   </button>
                 {/if}
               </div>
+              {#if details === book.id}
+                <div class="panel details">
+                  {#if admin}<BookTags series={id} book={book.id} onchange={load} />{:else}<BookDetails id={book.id} />{/if}
+                </div>
+              {/if}
             {/if}
           </li>
         {/each}
@@ -170,8 +202,9 @@
   .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 36px; align-items: start; }
   .cover { width: 100%; border-radius: 4px; }
   .summary { max-width: 68ch; white-space: pre-line; }
-  li { display: flex; align-items: center; gap: 12px; }
-  .book { flex: 1; min-width: 0; display: grid; text-decoration: none; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .details { flex: 0 0 100%; min-width: 0; }
+  .book { flex: 1 1 0; min-width: 0; display: grid; text-decoration: none; }
   a.book:hover strong { color: var(--accent); }
   .away { padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); }
   .gaps { display: grid; color: var(--muted); font-weight: 600; }

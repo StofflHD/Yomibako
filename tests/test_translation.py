@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from yomibako.anilist import GENRES, STATUS
+from yomibako.tags import LABELS
 
 ROOT = Path(__file__).parent.parent
 # Nur auf der Kommandozeile oder im Protokoll zu sehen
@@ -47,5 +48,5 @@ def test_every_message_has_an_english_version():
     assert len(found) > 80
     assert [where for where, text in found if text not in english] == []
     assert [text for text in [*GENRES.values(), *STATUS.values()] if text not in english] == []
-    labels = {"Der Name", "Der Ordnername", *GENRES.values(), *STATUS.values()}
+    labels = {"Der Name", "Der Ordnername", *LABELS.values(), *GENRES.values(), *STATUS.values()}
     assert set(english) - {text for _, text in found} - labels == set()

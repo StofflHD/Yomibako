@@ -6,12 +6,13 @@ beiden Seiten die vom NAS. Gibt es ein Buch doppelt, wird die Kopie auf dem
 NAS ausgeblendet (hidden_by), denn die lokale ist immer erreichbar.
 """
 
+import json
 import sqlite3
 from collections import defaultdict
 from pathlib import PurePosixPath
 
 from . import edits
-from .archive import natural_key
+from .archive import book_title, natural_key
 
 # So beginnen in der Datenbank Pfade aus dem lokalen Ordner (Uploads).
 # Im normalen Medienordner werden Namen mit @ übersprungen, es gibt also keine
@@ -43,7 +44,8 @@ def arrange(db: sqlite3.Connection) -> None:
         db.execute("BEGIN IMMEDIATE")
         books = db.execute(
             "SELECT b.id, b.series_id, b.shelf_id, b.hidden_by, b.path, b.title, b.position,"
-            " b.page_count, b.error, b.added_at, s.folder_title AS series"
+            " b.page_count, b.error, b.added_at, b.kind, b.file_info, b.edits,"
+            " s.folder_title AS series"
             " FROM books b JOIN series s ON s.id = b.series_id WHERE NOT b.missing"
         ).fetchall()
         remote = defaultdict(set)
@@ -70,8 +72,10 @@ def arrange(db: sqlite3.Connection) -> None:
                 )
                 db.execute(
                     "INSERT OR IGNORE INTO metadata"
-                    " (series_id, anilist_id, summary, writer, info, search, cover_url, summary_de)"
-                    " SELECT ?, anilist_id, summary, writer, info, search, cover_url, summary_de"
+                    " (series_id, anilist_id, summary, writer, info, search, cover_url, summary_de,"
+                    " comicvine_id)"
+                    " SELECT ?, anilist_id, summary, writer, info, search, cover_url, summary_de,"
+                    " comicvine_id"
                     " FROM metadata WHERE series_id = ?",
                     (shelf, book["shelf_id"]),
                 )
@@ -92,9 +96,16 @@ def arrange(db: sqlite3.Connection) -> None:
             arrange_shelf(db, group)
 
 
+def file_title(book: sqlite3.Row) -> str:
+    """Der Titel ohne eigene Änderungen; daran sind zwei Kopien zu erkennen."""
+    if book["edits"] == "{}":
+        return book["title"].casefold()
+    return book_title(book["path"], book["kind"], json.loads(book["file_info"])).casefold()
+
+
 def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
     local = {
-        (b["title"].casefold(), b["page_count"]): b["id"]
+        (file_title(b), b["page_count"]): b["id"]
         for b in books
         if b["path"].startswith(LOCAL) and not b["error"]
     }
@@ -103,7 +114,7 @@ def arrange_shelf(db: sqlite3.Connection, books: list[sqlite3.Row]) -> None:
     for position, book in enumerate(order):
         twin = None
         if mixed and not book["path"].startswith(LOCAL) and not book["error"]:
-            twin = local.get((book["title"].casefold(), book["page_count"]))
+            twin = local.get((file_title(book), book["page_count"]))
         if twin != book["hidden_by"]:
             db.execute("UPDATE books SET hidden_by = ? WHERE id = ?", (twin, book["id"]))
         if twin:

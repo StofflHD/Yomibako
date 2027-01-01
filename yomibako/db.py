@@ -179,6 +179,16 @@ MIGRATIONS = [
     UPDATE series_settings SET direction = 'auto' WHERE direction = coalesce(
         (SELECT direction FROM series WHERE id = series_id), 'rtl');
     """,
+    """
+    -- Angaben aus der Datei, eigene Änderungen daran und (in info) das Ergebnis
+    ALTER TABLE books ADD COLUMN file_info TEXT NOT NULL DEFAULT '{}';
+    ALTER TABLE books ADD COLUMN edits TEXT NOT NULL DEFAULT '{}';
+    -- Aus ComicInfo.xml werden jetzt alle Felder gelesen: einmal neu ansehen.
+    ALTER TABLE books ADD COLUMN reread INTEGER NOT NULL DEFAULT 0;
+    UPDATE books SET file_info = info, reread = info NOT IN ('{}', '{"split":true}');
+    -- Zuordnung zu Comic Vine; 0 heißt „keiner passt“
+    ALTER TABLE metadata ADD COLUMN comicvine_id INTEGER;
+    """,
 ]
 
 

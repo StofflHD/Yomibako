@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.34.0
+
+- Angaben zu Büchern bearbeiten: alle Felder aus `ComicInfo.xml`, einzeln oder für die ganze Serie. Leser können sie ansehen.
+- Comicdaten von Comic Vine: Hefte automatisch über Name, Nummer und Cover zuordnen oder selbst auswählen. Braucht einen kostenlosen Schlüssel.
+- Angaben als `ComicInfo.xml` in lokale CBZ schreiben und Dateien danach benennen. Dateien auf dem NAS bleiben unverändert.
+- US-Comics, die das Startjahr als Band eintragen, heißen „Nr. 12“ statt „Band 2016, Kapitel 12“, und die Serie trägt das Jahr im Namen.
+- Beim ersten Scan nach dem Update liest Yomibako Bücher mit `ComicInfo.xml` einmal neu ein.
+
 ## 0.33.0
 
 - Das Setup fragt nach der Größe der Festplatte und nach dem Arbeitsspeicher. Die Vorschläge bleiben 4 GB und 512 MB. Ohne Fragen geht es mit `YB_DISK` und `YB_RAM`.

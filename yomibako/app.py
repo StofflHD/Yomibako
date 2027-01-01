@@ -26,6 +26,7 @@ from . import (
     anilist,
     auth,
     backup,
+    comicvine,
     direction,
     edits,
     files,
@@ -34,6 +35,7 @@ from . import (
     nas,
     options,
     rar,
+    tags,
     trash,
 )
 from . import db as database
@@ -41,12 +43,14 @@ from .access import allowed
 from .anilist import AniList, AniListError
 from .archive import IMAGE_TYPES, Book, BookError, RarCache, dumps, make_cover, shrink
 from .backup import BackupError, BackupWorker
+from .comicvine import ComicVine, ComicVineError
 from .config import Config
 from .duplicates import Finder
 from .files import FileError
 from .probe import OPEN_WAIT
-from .scanner import ScanWorker, is_local, real_path
-from .shelves import LOCAL, VISIBLE, fresh, purge
+from .scanner import ScanWorker, inspect, is_local, real_path, refresh_series
+from .shelves import LOCAL, VISIBLE, arrange, fresh, purge
+from .tags import TagError
 from .translator import FILES, TranslatorError, model_file
 from .uploads import Upload, free_space, remove_leftovers
 
@@ -278,6 +282,8 @@ ART = """
 BOOK_COLUMNS = f"""
     b.id, b.shelf_id AS series_id, b.path, b.title, b.position, b.page_count, b.error, b.added_at,
     b.size, b.mtime,
+    (json_extract(b.info, '$.summary') IS NOT NULL OR json_extract(b.info, '$.writer') IS NOT NULL
+     OR json_extract(b.info, '$.year') IS NOT NULL) AS described,
     s.title AS series_title, p.page, coalesce(p.completed, 0) AS completed,
     p.updated_at AS read_at, {fresh()} AS fresh
 """
@@ -297,6 +303,7 @@ def book_json(row: sqlite3.Row, online: bool) -> dict:
     data["version"] = version(row)
     data["completed"] = bool(row["completed"])
     data["fresh"] = bool(row["fresh"])
+    data["described"] = bool(row["described"])
     data["available"] = online or is_local(row["path"])
     del data["size"], data["mtime"], data["path"]
     return data
@@ -462,7 +469,8 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
         SELECT s.id, s.title, coalesce(e.writer, nullif(m.writer, ''), s.writer) AS writer,
                coalesce(nullif(m.summary, ''), s.summary) AS original,
                m.summary_de AS machine_de, e.summary AS own_summary, e.summary_de AS own_summary_de,
-               m.anilist_id, m.info, e.cover IS NOT NULL AS own_cover, e.direction, {ART},
+               m.anilist_id, m.comicvine_id, m.info, e.cover IS NOT NULL AS own_cover, e.direction,
+               {ART},
                s.id IN (SELECT series_id FROM favorites WHERE user_id = :user) AS favorite,
                s.id IN (SELECT series_id FROM hidden_series WHERE user_id = :user) AS hidden
         FROM series s LEFT JOIN metadata m ON m.series_id = s.id
@@ -484,6 +492,7 @@ def series_detail(series_id: int, user: Viewer, db: Db, online: Online):
         "title",
         "writer",
         "anilist_id",
+        "comicvine_id",
         "art",
         "favorite",
         "hidden",
@@ -1200,7 +1209,12 @@ def show_metadata(admin: Admin, db: Db):
     return {
         "enabled": anilist.enabled(db),
         "covers": "book" if anilist.book_covers(db) else "anilist",
-        "open": anilist.open_series(db),
+        # Hat der Admin einen Schlüssel für Comic Vine, sind Comics dort besser aufgehoben.
+        "open": [
+            s
+            for s in anilist.open_series(db)
+            if not comicvine.api_key(db) or s["id"] not in direction.comics(db)
+        ],
     }
 
 
@@ -1220,7 +1234,7 @@ def choose_covers(body: CoverSource, admin: Admin, db: Db):
 
 @api.get("/admin/metadata/untranslated")
 def list_untranslated(admin: Admin, db: Db):
-    return anilist.untranslated(db) if anilist.enabled(db) else []
+    return anilist.untranslated(db) if anilist.enabled(db) or comicvine.api_key(db) else []
 
 
 @api.get("/admin/translator/{name}")
@@ -1234,13 +1248,13 @@ def translator_file(name: str, request: Request, admin: Admin):
 
 
 class Translation(BaseModel):
-    anilist_id: int
+    source: int
     text: str = Field(min_length=1, max_length=20_000)
 
 
 @api.put("/admin/metadata/{series_id}/translation", status_code=204)
 def save_translation(series_id: int, body: Translation, admin: Admin, db: Db):
-    anilist.store_translation(db, series_id, body.anilist_id, body.text)
+    anilist.store_translation(db, series_id, body.source, body.text)
 
 
 @api.get("/admin/metadata/{series_id}/search")
@@ -1275,6 +1289,245 @@ def match_series(series_id: int, body: Match, request: Request, admin: Admin, db
 @api.delete("/admin/metadata/{series_id}", status_code=204)
 def unmatch_series(series_id: int, admin: Admin, db: Db):
     anilist.remove(db, series_id)
+
+
+# --- Angaben zu einzelnen Büchern --------------------------------------------
+
+
+@api.get("/books/{book_id}/info")
+def book_info(book_id: int, user: Viewer, db: Db):
+    info = json.loads(get_book(db, user, book_id)["info"])
+    return {key: value for key, value in info.items() if key in tags.FIELDS}
+
+
+def shelf_books(db: sqlite3.Connection, series_id: int) -> list[sqlite3.Row]:
+    existing_series(series_id, db)
+    return db.execute(
+        f"SELECT * FROM books b WHERE shelf_id = ? AND {VISIBLE} ORDER BY position", (series_id,)
+    ).fetchall()
+
+
+@api.get("/admin/series/{series_id}/tags")
+def show_tags(series_id: int, request: Request, admin: Admin, db: Db):
+    config = request.app.state.config
+
+    def local_file(book: sqlite3.Row) -> Path | None:
+        return real_path(config, book["path"]) if is_local(book["path"]) else None
+
+    return tags.overview(shelf_books(db, series_id), local_file)
+
+
+def save_tags(request: Request, db: sqlite3.Connection, ids: list[int], values: dict | None):
+    with request.app.state.scanner.local_lock:
+        for series_id in tags.save(db, ids, values):
+            refresh_series(db, series_id)
+        arrange(db)
+
+
+class TagEdit(BaseModel):
+    books: list[int] = Field(min_length=1, max_length=5000)
+    values: dict[str, Annotated[str, Field(max_length=20_000)]] | None  # None: zurücksetzen
+
+
+@api.patch("/admin/tags", status_code=204)
+def edit_tags(body: TagEdit, request: Request, admin: Admin, db: Db):
+    save_tags(request, db, body.books, body.values)
+
+
+def local_book(book_id: int, admin: dict, db: sqlite3.Connection) -> sqlite3.Row:
+    book = get_book(db, admin, book_id)
+    if not is_local(book["path"]):
+        raise HTTPException(409, "Dateien auf dem NAS ändert Yomibako nicht.")
+    return book
+
+
+@api.post("/admin/books/{book_id}/tags/write", status_code=204)
+def write_tags(book_id: int, request: Request, admin: Admin, db: Db):
+    """Schreibt die Angaben als ComicInfo.xml in die Datei; nur im lokalen Ordner."""
+    state = request.app.state
+    with state.scanner.local_lock:
+        book = local_book(book_id, admin, db)
+        path = real_path(state.config, book["path"])
+        if not tags.writable(path):
+            raise HTTPException(409, "Angaben lassen sich nur in CBZ-Dateien schreiben.")
+        tags.write(path, json.loads(book["info"]))
+        content, stat = inspect(path, book["kind"]), path.stat()
+        with db:
+            db.execute(
+                "UPDATE books SET size = ?, mtime = ?, pages = ?, error = ?, reread = 0"
+                " WHERE id = ?",
+                (
+                    stat.st_size,
+                    stat.st_mtime_ns,
+                    dumps(content["pages"]),
+                    content["error"],
+                    book_id,
+                ),
+            )
+            tags.store(db, book, content["info"], {})
+        refresh_series(db, book["series_id"])
+        arrange(db)
+
+
+@api.post("/admin/books/{book_id}/tags/rename")
+def rename_by_tags(book_id: int, request: Request, admin: Admin, db: Db):
+    """Benennt die Datei nach ihren Angaben; nur im lokalen Ordner."""
+    state = request.app.state
+    with state.scanner.local_lock:
+        book = local_book(book_id, admin, db)
+        path = book["path"].removeprefix(LOCAL)
+        name = tags.file_name(json.loads(book["info"]), PurePosixPath(path).suffix)
+        if not name or book["kind"] != "zip":
+            raise HTTPException(409, "Zum Umbenennen fehlt der Name der Serie.")
+        path = files.rename(db, state.config.upload_dir, path, name)
+        state.scanner.scan_local()
+    return {"name": PurePosixPath(path).name}
+
+
+# --- Comic Vine --------------------------------------------------------------
+
+
+def vine_key(db: Db) -> str:
+    key = comicvine.api_key(db)
+    if not key:
+        raise HTTPException(409, "Für Comic Vine fehlt der Schlüssel in der Verwaltung.")
+    return key
+
+
+VineKey = Annotated[str, Depends(vine_key)]
+
+
+def check_open(db: sqlite3.Connection, series_id: int) -> None:
+    existing_series(series_id, db)
+    if not anilist.searchable(db, series_id):
+        raise HTTPException(
+            409,
+            "Diese Serie liegt in einem geschützten Ordner und wird nicht bei Comic Vine gesucht.",
+        )
+
+
+@api.get("/admin/comicvine")
+def show_comicvine(admin: Admin, db: Db):
+    enabled = bool(comicvine.api_key(db))
+    return {"enabled": enabled, "open": comicvine.open_series(db) if enabled else []}
+
+
+class ApiKey(BaseModel):
+    key: str = Field(max_length=200)
+
+
+@api.put("/admin/comicvine", status_code=204)
+def save_comicvine(body: ApiKey, request: Request, admin: Admin, db: Db):
+    """Prüft den Schlüssel, bevor er gespeichert wird; ein leerer schaltet Comic Vine aus."""
+    key = body.key.strip()
+    if key:
+        request.app.state.comicvine.check_key(key)
+    comicvine.save_key(db, key)
+
+
+@api.get("/admin/comicvine/covers/{name}")
+def comicvine_cover(name: str, request: Request, admin: Admin, key: VineKey):
+    """Über den Server, damit der Browser keine Verbindung zu Comic Vine aufbaut."""
+    raw = request.app.state.comicvine.picture(name)
+    headers = {"Cache-Control": "private, max-age=86400"}
+    return Response(make_cover(raw, 200), media_type="image/webp", headers=headers)
+
+
+@api.get("/admin/comicvine/{series_id}/search")
+def search_comicvine(series_id: int, q: str, request: Request, admin: Admin, db: Db, key: VineKey):
+    check_open(db, series_id)
+    return request.app.state.comicvine.search(key, q)
+
+
+@api.get("/admin/comicvine/{series_id}/volumes/{volume_id}")
+def compare_volume(
+    series_id: int, volume_id: int, request: Request, admin: Admin, db: Db, key: VineKey
+):
+    """Die Hefte einer Reihe und welches davon zu welchem Buch passt."""
+    check_open(db, series_id)
+    issues = request.app.state.comicvine.issues(key, [volume_id])
+    return {"issues": issues, "pairs": comicvine.pair(shelf_books(db, series_id), issues)}
+
+
+def own_cover(request: Request, db: sqlite3.Connection, admin: dict, book_id: int) -> bytes:
+    response = cover(book_id, request, admin, db)
+    return Path(response.path).read_bytes()
+
+
+@api.get("/admin/comicvine/compare/{book_id}/{issue_id}")
+def compare_covers(
+    book_id: int, issue_id: int, request: Request, admin: Admin, db: Db, key: VineKey
+):
+    """Ob das Cover des Buchs zu dem des Hefts passt. Kostet keine Abfrage vom Kontingent."""
+    try:
+        own = own_cover(request, db, admin, book_id)
+        other = request.app.state.comicvine.picture(f"i{issue_id}")
+    except (BookError, ComicVineError, HTTPException):
+        return {"matches": None}
+    return {"matches": comicvine.distance(own, other) <= comicvine.SIMILAR}
+
+
+@api.get("/admin/comicvine/{series_id}/guess")
+def guess_volume(series_id: int, request: Request, admin: Admin, db: Db, key: VineKey):
+    """Sucht die Reihe selbst. Nur ein eindeutig passendes Cover zählt als Treffer."""
+    check_open(db, series_id)
+    client, books = request.app.state.comicvine, shelf_books(db, series_id)
+    title = db.execute("SELECT title FROM series WHERE id = ?", (series_id,)).fetchone()["title"]
+    numbered = [
+        (b, number)
+        for b in books
+        if not b["error"] and (number := comicvine.number_of(b, len(books) == 1))
+    ]
+    if not numbered:
+        return {"volume_id": None}
+    book, number = numbered[0]
+    year = comicvine.year_of(book["path"], json.loads(book["info"]))
+    volumes = comicvine.candidates(title, year, client.search(key, title))
+    if not volumes:
+        return {"volume_id": None}
+    try:
+        own = own_cover(request, db, admin, book["id"])
+    except (BookError, HTTPException):
+        return {"volume_id": None}
+    found = []
+    for issue in client.issues(key, [v["id"] for v in volumes], number):
+        if issue["cover"]:
+            picture = client.picture(f"i{issue['id']}")
+            found.append((issue["volume_id"], comicvine.distance(own, picture)))
+    return {"volume_id": comicvine.clear_winner(found)}
+
+
+class VolumeMatch(BaseModel):
+    volume_id: int | None  # None: keine passt
+
+
+@api.put("/admin/comicvine/{series_id}", status_code=204)
+def match_volume(
+    series_id: int, body: VolumeMatch, request: Request, admin: Admin, db: Db, key: VineKey
+):
+    check_open(db, series_id)
+    if body.volume_id is None:
+        comicvine.skip(db, series_id)
+    else:
+        volume = request.app.state.comicvine.volume(key, body.volume_id)
+        comicvine.store(db, series_id, volume)
+
+
+@api.delete("/admin/comicvine/{series_id}", status_code=204)
+def unmatch_volume(series_id: int, admin: Admin, db: Db):
+    comicvine.remove(db, series_id)
+
+
+class IssueMatch(BaseModel):
+    issue_id: int
+
+
+@api.put("/admin/comicvine/books/{book_id}", status_code=204)
+def match_issue(
+    book_id: int, body: IssueMatch, request: Request, admin: Admin, db: Db, key: VineKey
+):
+    check_open(db, get_book(db, admin, book_id)["shelf_id"])
+    save_tags(request, db, [book_id], request.app.state.comicvine.tags(key, body.issue_id))
 
 
 def untrusted_proxy(request: Request) -> str | None:
@@ -1689,6 +1942,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.duplicates = Finder(config, app.state.scanner.probe)
     app.state.backups = BackupWorker(config)
     app.state.anilist = AniList(config.anilist_url)
+    app.state.comicvine = ComicVine(config.comicvine_url)
     app.state.limiter = auth.LoginLimiter()
     app.state.rar_cache = RarCache(config.rar_dir, config.cache_mb * 1024 * 1024)
     app.state.cover_slots = threading.BoundedSemaphore(2)
@@ -1734,6 +1988,14 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     @app.exception_handler(AniListError)
     async def anilist_error(request: Request, exc: AniListError):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(ComicVineError)
+    async def comicvine_error(request: Request, exc: ComicVineError):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    @app.exception_handler(TagError)
+    async def tag_error(request: Request, exc: TagError):
         return JSONResponse({"detail": str(exc)}, exc.status)
 
     @app.exception_handler(TranslatorError)

@@ -45,7 +45,7 @@ def test_edits_win_over_anilist(admin, db):
     store(db, number, media, False)
     admin.put("/api/admin/metadata", json={"enabled": True})
     url = "/api/admin/metadata"
-    admin.put(f"{url}/{number}/translation", json={"anilist_id": 7, "text": "Katzensäge."})
+    admin.put(f"{url}/{number}/translation", json={"source": 7, "text": "Katzensäge."})
     item = detail(admin, number)
     assert (item["summary"], item["summary_de"]) == ("Hello.", "Katzensäge.")
     assert item["translated"]

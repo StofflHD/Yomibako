@@ -29,6 +29,9 @@ class Config:
     trusted_proxies: str = field(default_factory=lambda: _env("TRUSTED_PROXIES", "127.0.0.1"))
 
     # Nur für Tests ohne Internet
+    comicvine_url: str = field(
+        default_factory=lambda: _env("COMICVINE_URL", "https://comicvine.gamespot.com")
+    )
     anilist_url: str = field(
         default_factory=lambda: _env("ANILIST_URL", "https://graphql.anilist.co")
     )

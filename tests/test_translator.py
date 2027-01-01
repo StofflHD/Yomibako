@@ -63,12 +63,12 @@ def test_translation_is_kept_for_everyone(admin, reader, db):
     media = convert({"id": 7, "description": "Hello.", "status": None})
     store(db, number, media, False)
     url = "/api/admin/metadata"
-    expected = [{"series_id": number, "anilist_id": 7, "summary": "Hello."}]
+    expected = [{"series_id": number, "source": 7, "summary": "Hello."}]
     assert admin.get(f"{url}/untranslated").json() == expected
     # Veraltet: Die Serie gehört inzwischen zu einem anderen Eintrag.
-    admin.put(f"{url}/{number}/translation", json={"anilist_id": 6, "text": "Falsch."})
+    admin.put(f"{url}/{number}/translation", json={"source": 6, "text": "Falsch."})
     assert admin.get(f"{url}/untranslated").json() == expected
-    admin.put(f"{url}/{number}/translation", json={"anilist_id": 7, "text": "Hallo."})
+    admin.put(f"{url}/{number}/translation", json={"source": 7, "text": "Hallo."})
     assert admin.get(f"{url}/untranslated").json() == []
     detail = reader.get(f"/api/series/{number}").json()
     assert (detail["summary"], detail["summary_de"]) == ("Hello.", "Hallo.")
