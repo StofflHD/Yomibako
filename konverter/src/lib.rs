@@ -3,4 +3,5 @@
 pub mod archive;
 pub mod image;
 pub mod job;
+mod names;
 mod rar;

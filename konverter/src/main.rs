@@ -176,7 +176,7 @@ impl App {
     }
 
     fn choices(&mut self, ui: &mut egui::Ui) {
-        let compress = self.options.compress;
+        let before = (self.options.compress, self.options.rename);
         ui.checkbox(
             &mut self.options.compress,
             "Seiten verlustfrei verkleinern, auch in vorhandenen CBZ",
@@ -195,7 +195,15 @@ impl App {
                 );
             });
         });
-        if compress != self.options.compress {
+        ui.checkbox(
+            &mut self.options.rename,
+            "Seiten nach dem Archiv benennen, auch in vorhandenen CBZ",
+        )
+        .on_hover_text(
+            "Aus „scan_07.jpg“ in „Band 1.cbz“ wird „Band 1 - 007.jpg“. \
+             Die Reihenfolge bleibt gleich, Unterordner im Archiv fallen weg.",
+        );
+        if before != (self.options.compress, self.options.rename) {
             self.refresh(); // CBZ kommen dazu oder fallen weg
         }
 

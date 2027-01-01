@@ -12,6 +12,7 @@ use rayon::prelude::*;
 
 use crate::archive::{self, Entry, Kind, Result, Writer};
 use crate::image::{self, Format};
+use crate::names;
 
 /// Diese Endungen sind sicher Bücher, die übrigen nur, wenn überwiegend Bilder darin sind.
 const COMICS: [&str; 3] = ["cbz", "cbr", "cb7"];
@@ -23,10 +24,12 @@ const BATCH: usize = 192 * 1024 * 1024;
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
-    /// Seiten verlustfrei verkleinern; ohne dies bleiben CBZ unberührt.
+    /// Seiten verlustfrei verkleinern; ohne dies und `rename` bleiben CBZ unberührt.
     pub compress: bool,
     /// PNG-Seiten als verlustfreies WebP speichern
     pub webp: bool,
+    /// Seiten nach dem Archiv benennen: „Band 1 - 001.jpg“
+    pub rename: bool,
     /// Originale nach erfolgreicher Prüfung löschen statt umbenennen
     pub delete: bool,
     /// Anderer Zielordner; die Originale bleiben dann unberührt.
@@ -108,6 +111,7 @@ fn wanted(path: &Path, options: &Options) -> bool {
     // Ein CBZ ist schon fertig, außer es ist in Wahrheit ein umbenanntes RAR.
     if extension == "cbz"
         && !options.compress
+        && !options.rename
         && !matches!(archive::detect(path), Ok(Some(Kind::Rar | Kind::SevenZip)))
     {
         return false;
@@ -165,15 +169,22 @@ fn run(
     if ARCHIVES.contains(&extension.as_str()) && images * 2 < names.len() {
         return Ok(Outcome::Skipped("Überwiegend andere Dateien, wohl kein Buch.".into()));
     }
-    // Nur kleiner machen, oder auch das Format wechseln?
-    let only_shrink = kind == Kind::Zip && extension == "cbz";
-
     let mut before = 0;
     for volume in &volumes {
         before += fs::metadata(volume).map_err(|e| e.to_string())?.len();
     }
     let output = output_path(item, options)?;
     let in_place = same_file(&output, source);
+    let title = output.file_stem().unwrap_or_default().to_string_lossy();
+    let renamed =
+        if options.rename { names::plan(&names, &title, is_image) } else { Default::default() };
+    let new_name = |old: &str| renamed.get(old).cloned().unwrap_or_else(|| old.into());
+    let new_names: Vec<String> = names.iter().map(|n| new_name(n)).collect();
+    // Nur kleiner machen, oder auch Namen oder Format ändern?
+    let only_shrink = kind == Kind::Zip && extension == "cbz" && new_names == names;
+    if only_shrink && in_place && !options.compress {
+        return Ok(Outcome::Skipped("Die Seiten heißen schon wie das Archiv.".into()));
+    }
     if output.exists() && !in_place {
         return Ok(Outcome::Skipped(format!(
             "„{}“ gibt es schon.",
@@ -192,7 +203,7 @@ fn run(
         if options.compress {
             batch.par_iter_mut().for_each(|entry| {
                 if !cancel.load(Ordering::Relaxed) && is_image(&entry.name) {
-                    shrink(entry, options.webp, &names);
+                    shrink(entry, options.webp, &new_names);
                 }
             });
         }
@@ -206,8 +217,9 @@ fn run(
     };
     // Genug Seiten sammeln, damit alle Kerne zu tun haben, aber nicht das ganze Buch.
     let pages = if options.compress { rayon::current_num_threads() * 2 } else { 1 };
-    let comment = archive::read(source, kind, &mut |entry| {
+    let comment = archive::read(source, kind, &mut |mut entry| {
         stop_if(cancel)?;
+        entry.name = new_name(&entry.name);
         size += entry.data.len();
         batch.push(entry);
         if batch.len() >= pages || size >= BATCH {

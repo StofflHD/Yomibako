@@ -155,7 +155,7 @@ fn password_and_damage_change_nothing() {
     let whole = fs::read(folder.example("rar5-solid.rar", "c.cbr")).unwrap();
     fs::write(folder.0.join("c.cbr"), &whole[..whole.len() / 2]).unwrap();
     fs::write(folder.0.join("d.cbr"), "kein Archiv").unwrap();
-    let options = Options { compress: true, webp: true, delete: true, target: None };
+    let options = Options { compress: true, webp: true, delete: true, ..Default::default() };
     let errors: Vec<_> = run(&folder.0, &options).into_iter().map(|r| r.unwrap_err()).collect();
     assert!(errors[0].contains("Passwort") && errors[1].contains("Passwort"), "{errors:?}");
     assert!(errors[2].contains("beschädigt") && errors[3].contains("kein"), "{errors:?}");
@@ -192,7 +192,7 @@ fn webp_never_changes_page_order() {
     let folder = Folder::new("webp");
     let path = folder.0.join("a.cbz");
     book(&path, &[("1.png", png(3)), ("2.png", png(5)), ("2.webp", b"andere Seite".to_vec())], b"");
-    let options = Options { compress: true, webp: true, delete: true, target: None };
+    let options = Options { compress: true, webp: true, delete: true, ..Default::default() };
     assert!(done(&run(&path, &options)));
     let new = content(&path);
     let names: Vec<_> = new.keys().map(String::as_str).collect();
@@ -251,4 +251,67 @@ fn cancel_leaves_no_traces() {
     let stop = |done, _| cancel.store(done >= 2, std::sync::atomic::Ordering::Relaxed);
     assert!(job::process(item, &options, &cancel, &stop).is_err());
     assert_eq!(folder.names(), ["a.cbr"]);
+}
+
+#[test]
+fn pages_are_named_after_the_archive() {
+    let folder = Folder::new("namen");
+    let path = folder.0.join("Bänd 1.cbz");
+    let info = ("ComicInfo.xml", b"<ComicInfo/>".to_vec());
+    let pages = [("b/10.jpg", b"drei".to_vec()), ("b/9.JPG", b"zwei".to_vec())];
+    book(&path, &[pages[0].clone(), info, pages[1].clone(), ("a.png", png(3))], b"Kommentar");
+    let options = Options { rename: true, delete: true, ..Default::default() };
+    assert!(done(&run(&folder.0, &options)));
+    let new = content(&path);
+    let names: Vec<_> = new.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        ["Bänd 1 - 001.png", "Bänd 1 - 002.JPG", "Bänd 1 - 003.jpg", "ComicInfo.xml"]
+    );
+    assert_eq!((&new[names[0]], &new[names[1]][..]), (&png(3), &b"zwei"[..]));
+    assert_eq!(archive::read(&path, Kind::Zip, &mut |_| Ok(())).unwrap(), b"Kommentar");
+
+    let again = run(&folder.0, &options);
+    assert!(matches!(&again[..], [Ok(Outcome::Skipped(_))]), "{again:?}");
+    assert_eq!(folder.names(), ["Bänd 1.cbz"]);
+
+    // Anderer Archivname, andere Seitennamen; die Bilder werden dabei zu WebP.
+    fs::rename(&path, folder.0.join("Neu.cbz")).unwrap();
+    let options = Options { compress: true, webp: true, ..options };
+    assert!(done(&run(&folder.0, &options)));
+    let new = content(&folder.0.join("Neu.cbz"));
+    assert!(new.contains_key("Neu - 001.webp") && new.contains_key("Neu - 003.jpg"), "{new:?}");
+}
+
+#[test]
+fn split_rar_pages_get_the_common_name() {
+    let folder = Folder::new("namen-teile");
+    for part in ["v5.part1.rar", "v5.part2.rar", "v5.part3.rar"] {
+        folder.example(&format!("teile/{part}"), part);
+    }
+    let old = content(&folder.0.join("v5.part1.rar"));
+    let options = Options { rename: true, ..Default::default() };
+    assert!(done(&run(&folder.0, &options)));
+    let new = content(&folder.0.join("v5.cbz"));
+    assert_eq!(new.len(), old.len());
+    assert!(
+        new.contains_key("v5 - 001.jpg") || new.contains_key("v5 - 001.png"),
+        "{:?}",
+        new.keys()
+    );
+}
+
+#[test]
+fn renamed_books_go_to_the_other_folder() {
+    let (folder, target) = (Folder::new("namen-quelle"), Folder::new("namen-ziel"));
+    book(&folder.0.join("a.cbz"), &[("1.jpg", b"eins".to_vec())], b"");
+    book(&folder.0.join("b.cbz"), &[("b - 001.jpg", b"eins".to_vec())], b"");
+    let options = Options { rename: true, target: Some(target.0.clone()), ..Default::default() };
+    assert!(done(&run(&folder.0, &options)));
+    let output = target.0.join(folder.0.file_name().unwrap());
+    for name in ["a", "b"] {
+        let new = content(&output.join(format!("{name}.cbz")));
+        assert!(new.contains_key(&format!("{name} - 001.jpg")));
+    }
+    assert!(content(&folder.0.join("a.cbz")).contains_key("1.jpg"));
 }
