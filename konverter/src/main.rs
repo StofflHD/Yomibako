@@ -8,13 +8,14 @@ use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, Color32, RichText};
 use konverter::job::{self, Item, Options, Outcome};
+use konverter::title::Title;
 
 fn main() -> eframe::Result {
     let icon =
         eframe::icon_data::from_png_bytes(include_bytes!("../../frontend/public/icon-192.png"));
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Yomibako Konverter")
-        .with_inner_size([760.0, 620.0])
+        .with_inner_size([760.0, 680.0])
         .with_min_inner_size([560.0, 480.0]);
     if let Ok(icon) = icon {
         viewport = viewport.with_icon(icon);
@@ -65,9 +66,21 @@ enum Message {
     Finished,
 }
 
+struct Book {
+    item: Item,
+    state: State,
+    /// Bisheriger Name ohne Endung
+    stem: String,
+    /// Selbst eingetragen; sonst gilt, was sich aus dem bisherigen Namen ergibt.
+    title: Option<String>,
+    year: Option<String>,
+}
+
 struct App {
     inputs: Vec<PathBuf>,
-    items: Vec<(Item, State)>,
+    books: Vec<Book>,
+    /// Serie, Verlag und Jahr für alle Bücher
+    common: Title,
     options: Options,
     other_folder: bool,
     work: Option<(Receiver<Message>, Arc<AtomicBool>)>,
@@ -81,7 +94,8 @@ impl App {
         let options = Options { compress: true, ..Default::default() };
         let mut app = Self {
             inputs,
-            items: Vec::new(),
+            books: Vec::new(),
+            common: Title::default(),
             options,
             other_folder: false,
             work: None,
@@ -103,7 +117,61 @@ impl App {
     fn refresh(&mut self) {
         self.finished = false;
         let found = job::collect(&self.inputs, &self.chosen());
-        self.items = found.into_iter().map(|item| (item, State::Waiting)).collect();
+        let mut old = std::mem::take(&mut self.books);
+        let empty = old.is_empty();
+        self.books = found
+            .into_iter()
+            .map(|item| {
+                // Haken setzen verwirft nichts Eingetragenes.
+                match old.iter().position(|book| book.item.path == item.path) {
+                    Some(known) => Book { item, state: State::Waiting, ..old.swap_remove(known) },
+                    None => {
+                        let stem = job::stem(&item.path);
+                        let year = Some(Title::parse(&stem).year).filter(|y| !y.is_empty());
+                        Book { item, state: State::Waiting, stem, title: None, year }
+                    }
+                }
+            })
+            .collect();
+        if empty {
+            self.common = self.known();
+            for book in &mut self.books {
+                book.year.take_if(|year| *year == self.common.year);
+            }
+        }
+    }
+
+    /// Serie, Verlag und Jahr, sofern sie in allen bisherigen Namen gleich lauten.
+    fn known(&self) -> Title {
+        let mut all = self.books.iter().map(|book| Title::parse(&book.stem));
+        let Some(mut same) = all.next() else { return Title::default() };
+        for other in all {
+            for (value, other) in [
+                (&mut same.series, other.series),
+                (&mut same.publisher, other.publisher),
+                (&mut same.year, other.year),
+            ] {
+                if *value != other {
+                    value.clear();
+                }
+            }
+        }
+        same.title.clear();
+        same
+    }
+
+    /// Alle Angaben zu einem Buch: eigene, sonst die für alle.
+    fn details(&self, book: &Book) -> Title {
+        let all = &self.common;
+        let own = book.year.as_ref().filter(|year| !year.is_empty());
+        // Bei einem einzelnen Buch gibt es nur das eine Feld für das Jahr.
+        let year = if self.books.len() == 1 && !all.year.is_empty() { None } else { own };
+        Title {
+            series: all.series.clone(),
+            title: book.title.clone().unwrap_or_else(|| Title::guess(&book.stem, &all.series)),
+            publisher: all.publisher.clone(),
+            year: year.unwrap_or(&all.year).clone(),
+        }
     }
 
     /// Die Optionen, wie sie nach den sichtbaren Haken gelten.
@@ -120,10 +188,12 @@ impl App {
         let (sender, receiver) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let options = self.chosen();
-        let items: Vec<Item> = self.items.iter().map(|(item, _)| item.clone()).collect();
-        for (_, state) in &mut self.items {
-            *state = State::Waiting;
+        let names: Vec<_> = self.books.iter().map(|b| self.details(b).file_name()).collect();
+        for (book, name) in self.books.iter_mut().zip(names) {
+            book.item.name = name;
+            book.state = State::Waiting;
         }
+        let items: Vec<Item> = self.books.iter().map(|book| book.item.clone()).collect();
         self.total = (0, 0);
         self.work = Some((receiver, cancel.clone()));
         std::thread::spawn(move || {
@@ -150,13 +220,17 @@ impl App {
         for message in receiver.try_iter() {
             match message {
                 Message::Progress(item, done, all) => {
-                    self.items[item].1 = State::Running(done, all)
+                    self.books[item].state = State::Running(done, all)
                 }
                 Message::Result(item, result) => {
-                    self.items[item].1 = match result {
-                        Ok(Outcome::Done { before, after, note, .. }) => {
+                    self.books[item].state = match result {
+                        Ok(Outcome::Done { output, before, after, note }) => {
                             self.total = (self.total.0 + before, self.total.1 + after);
-                            let text = job::comparison(before, after);
+                            let mut text = job::comparison(before, after);
+                            if self.options.retitle {
+                                let name = output.file_name().unwrap_or_default();
+                                text = format!("{}, {text}", name.to_string_lossy());
+                            }
                             match note {
                                 Some(note) => State::Failed(format!("{text}. {note}")),
                                 None => State::Done(text),
@@ -176,7 +250,7 @@ impl App {
     }
 
     fn choices(&mut self, ui: &mut egui::Ui) {
-        let before = (self.options.compress, self.options.rename);
+        let before = (self.options.compress, self.options.rename, self.options.retitle);
         ui.checkbox(
             &mut self.options.compress,
             "Seiten verlustfrei verkleinern, auch in vorhandenen CBZ",
@@ -203,8 +277,15 @@ impl App {
             "Aus „scan_07.jpg“ in „Band 1.cbz“ wird „Band 1 - 007.jpg“. \
              Die Reihenfolge bleibt gleich, Unterordner im Archiv fallen weg.",
         );
-        if before != (self.options.compress, self.options.rename) {
+        ui.checkbox(&mut self.options.retitle, "Archive umbenennen").on_hover_text(
+            "Der Name lautet danach „SERIE - TITEL (VERLAG, ERSCHEINUNGSJAHR)“. \
+             Was leer bleibt, fällt weg.",
+        );
+        if before != (self.options.compress, self.options.rename, self.options.retitle) {
             self.refresh(); // CBZ kommen dazu oder fallen weg
+        }
+        if self.options.retitle {
+            ui.indent("namen", |ui| self.fields(ui));
         }
 
         ui.add_space(6.0);
@@ -233,7 +314,16 @@ impl App {
                     &mut self.options.delete,
                     "Originale nach erfolgreicher Prüfung löschen",
                 );
-                ui.weak(if self.options.delete {
+                let only_names = self.options.retitle
+                    && !self.options.compress
+                    && !self.options.rename
+                    && self
+                        .books
+                        .iter()
+                        .all(|b| b.item.path.extension().is_some_and(|e| e == "cbz"));
+                ui.weak(if only_names {
+                    "Nur der Dateiname ändert sich, es entsteht keine Kopie."
+                } else if self.options.delete {
                     "Gelöscht wird endgültig, nicht in den Papierkorb."
                 } else {
                     "Originale heißen danach zum Beispiel „Band 1.cbr.original“, Yomibako übersieht sie dann."
@@ -242,26 +332,72 @@ impl App {
         }
     }
 
-    fn list(&self, ui: &mut egui::Ui) {
+    fn fields(&mut self, ui: &mut egui::Ui) {
+        let single = self.books.len() == 1;
+        let wide = (ui.available_width() - 130.0).min(460.0);
+        egui::Grid::new("felder").num_columns(2).show(ui, |ui| {
+            let mut field = |label: &str, value: &mut String, width: f32| {
+                let label = ui.label(label);
+                let edit = egui::TextEdit::singleline(value).desired_width(width);
+                let changed = ui.add(edit).labelled_by(label.id).changed();
+                ui.end_row();
+                changed
+            };
+            field("Serie", &mut self.common.series, wide);
+            if single {
+                let book = &mut self.books[0];
+                let guess = || Title::guess(&book.stem, &self.common.series);
+                let mut title = book.title.clone().unwrap_or_else(guess);
+                if field("Titel", &mut title, wide) {
+                    book.title = Some(title);
+                }
+            }
+            field("Verlag", &mut self.common.publisher, wide);
+            if field("Erscheinungsjahr", &mut self.common.year, 60.0) {
+                only_year(&mut self.common.year);
+            }
+        });
+        if !single {
+            ui.weak("Gilt für alle Bücher. Titel und abweichende Jahre stehen in der Liste.");
+        }
+    }
+
+    fn list(&mut self, ui: &mut egui::Ui) {
         let (green, red) = if ui.visuals().dark_mode {
             (Color32::from_rgb(110, 200, 130), Color32::from_rgb(240, 120, 110))
         } else {
             (Color32::from_rgb(30, 120, 60), Color32::from_rgb(180, 40, 30))
         };
-        let height = ui.text_style_height(&egui::TextStyle::Body) * 2.0 + 8.0;
+        let (retitle, idle) = (self.options.retitle, self.work.is_none());
+        let editable = retitle && !self.finished && self.books.len() > 1;
+        let line = ui.text_style_height(&egui::TextStyle::Body);
+        let height = line * 2.0 + 8.0 + if editable { line + 12.0 } else { 0.0 };
         egui::ScrollArea::vertical().auto_shrink(false).show_rows(
             ui,
             height,
-            self.items.len(),
+            self.books.len(),
             |ui, rows| {
-                for (item, state) in &self.items[rows] {
+                for index in rows {
+                    let details = self.details(&self.books[index]);
+                    let Book { item, state, title, year, .. } = &mut self.books[index];
                     ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 1.0;
                             let name = item.path.file_name().unwrap_or_default().to_string_lossy();
                             ui.add(egui::Label::new(RichText::new(name).strong()).truncate())
                                 .on_hover_text(item.path.display().to_string());
+                            if editable {
+                                ui.add_enabled_ui(idle, |ui| {
+                                    ui.push_id(&item.path, |ui| {
+                                        row_fields(ui, &details, title, year, &self.common.year);
+                                    });
+                                });
+                            }
                             let text = match state {
+                                State::Waiting if retitle => match details.file_name() {
+                                    Some(name) => RichText::new(format!("wird zu {name}.cbz")),
+                                    None => RichText::new("behält seinen Namen").weak(),
+                                },
                                 State::Waiting => RichText::new("wartet").weak(),
                                 State::Running(_, 0) => RichText::new("wird gelesen …"),
                                 State::Running(done, all) => {
@@ -270,8 +406,8 @@ impl App {
                                 State::Done(text) => {
                                     RichText::new(format!("Fertig: {text}")).color(green)
                                 }
-                                State::Note(text) => RichText::new(text).weak(),
-                                State::Failed(text) => RichText::new(text).color(red),
+                                State::Note(text) => RichText::new(text.as_str()).weak(),
+                                State::Failed(text) => RichText::new(text.as_str()).color(red),
                             };
                             let full = text.text().to_owned();
                             ui.add(egui::Label::new(text).truncate()).on_hover_text(full);
@@ -285,17 +421,17 @@ impl App {
     fn footer(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         let ended =
-            self.items.iter().filter(|(_, s)| !matches!(s, State::Waiting | State::Running(..)));
-        let failed = self.items.iter().filter(|(_, s)| matches!(s, State::Failed(_))).count();
-        let (ended, all) = (ended.count(), self.items.len());
+            self.books.iter().filter(|b| !matches!(b.state, State::Waiting | State::Running(..)));
+        let failed = self.books.iter().filter(|b| matches!(b.state, State::Failed(_))).count();
+        let (ended, all) = (ended.count(), self.books.len());
         ui.horizontal(|ui| {
             if let Some((_, cancel)) = &self.work {
                 let stopping = cancel.load(Ordering::Relaxed);
                 if ui.add_enabled(!stopping, egui::Button::new("Abbrechen")).clicked() {
                     cancel.store(true, Ordering::Relaxed);
                 }
-                let part = self.items.iter().find_map(|(_, s)| match s {
-                    State::Running(done, all) if *all > 0 => Some(*done as f32 / *all as f32),
+                let part = self.books.iter().find_map(|b| match b.state {
+                    State::Running(done, all) if all > 0 => Some(done as f32 / all as f32),
                     _ => None,
                 });
                 let share = (ended as f32 + part.unwrap_or(0.0)) / all.max(1) as f32;
@@ -308,7 +444,10 @@ impl App {
                     self.start(ui.ctx().clone());
                 }
                 if self.finished {
-                    let mut text = job::comparison(self.total.0, self.total.1);
+                    let mut text = match self.total {
+                        (0, _) => "Nichts geändert".into(),
+                        (before, after) => job::comparison(before, after),
+                    };
                     if failed > 0 {
                         text = format!("{text}, {failed} mit Fehler");
                     }
@@ -320,6 +459,37 @@ impl App {
         });
         ui.add_space(8.0);
     }
+}
+
+/// Titel und Jahr eines Buchs in der Liste
+fn row_fields(
+    ui: &mut egui::Ui,
+    details: &Title,
+    title: &mut Option<String>,
+    year: &mut Option<String>,
+    common_year: &str,
+) {
+    ui.horizontal(|ui| {
+        let label = ui.weak("Titel");
+        let mut text = details.title.clone();
+        let wide = (ui.available_width() - 130.0).max(120.0);
+        let edit = egui::TextEdit::singleline(&mut text).desired_width(wide);
+        if ui.add(edit).labelled_by(label.id).changed() {
+            *title = Some(text);
+        }
+        let label = ui.weak("Jahr");
+        let mut text = year.clone().unwrap_or_default();
+        let edit = egui::TextEdit::singleline(&mut text).hint_text(common_year).desired_width(56.0);
+        if ui.add(edit).labelled_by(label.id).changed() {
+            only_year(&mut text);
+            *year = Some(text);
+        }
+    });
+}
+
+fn only_year(text: &mut String) {
+    text.retain(|c| c.is_ascii_digit());
+    text.truncate(4);
 }
 
 impl eframe::App for App {
@@ -343,7 +513,7 @@ impl eframe::App for App {
                     if ui.button("Ordner hinzufügen…").clicked() {
                         self.add(rfd::FileDialog::new().pick_folders().unwrap_or_default());
                     }
-                    if !self.items.is_empty() && ui.button("Liste leeren").clicked() {
+                    if !self.books.is_empty() && ui.button("Liste leeren").clicked() {
                         self.inputs.clear();
                         self.refresh();
                     }
@@ -352,7 +522,7 @@ impl eframe::App for App {
                 self.choices(ui);
             });
             ui.separator();
-            if self.items.is_empty() {
+            if self.books.is_empty() {
                 ui.centered_and_justified(|ui| {
                     ui.weak(if self.inputs.is_empty() {
                         "CBR, CB7, CBZ oder ganze Ordner hierher ziehen"

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.36.0
+
+- Der Konverter benennt auf Wunsch auch die Archive um: `SERIE - TITEL (VERLAG, ERSCHEINUNGSJAHR).cbz`, mit Feldern und Vorschau. Ändert sich nur der Name, bleiben Lesestand und Lesezeichen erhalten.
+
 ## 0.35.0
 
 - Grand Comics Database als zweite Quelle für Comics, auch für deutsche Ausgaben. Geht ohne Konto; mit kostenlosem Konto sind mehr Abfragen erlaubt.

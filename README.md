@@ -177,7 +177,7 @@ Dateien auf dem NAS ändert Yomibako nie.
 
 ### CBR und CB7 in CBZ umwandeln
 
-CBZ öffnet Yomibako sofort, CBR und CB7 muss es erst entpacken. Der [Yomibako Konverter](konverter/README.md) für Windows wandelt ganze Ordner verlustfrei um und macht auf Wunsch auch vorhandene CBZ kleiner. Lesestände bleiben erhalten, solange Ordner und Dateiname gleich bleiben und das Original dabei verschwindet oder umbenannt wird.
+CBZ öffnet Yomibako sofort, CBR und CB7 muss es erst entpacken. Der [Yomibako Konverter](konverter/README.md) für Windows wandelt ganze Ordner verlustfrei um und macht auf Wunsch auch vorhandene CBZ kleiner. Auch Archive und Seiten benennt er um. Lesestände bleiben erhalten, solange Ordner und Dateiname gleich bleiben und das Original dabei verschwindet oder umbenannt wird.
 
 ### Doppelte Dateien
 

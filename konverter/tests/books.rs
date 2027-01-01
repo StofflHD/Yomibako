@@ -332,3 +332,65 @@ fn same_size_gets_a_new_date() {
         assert_eq!(new.modified().unwrap() == old, kept);
     }
 }
+
+fn retitle(path: &Path, name: &str, options: Options) -> Result<Outcome, String> {
+    let options = Options { retitle: true, ..options };
+    let mut items = job::collect(&[path.into()], &options);
+    items[0].name = Some(name.into());
+    job::process(&items[0], &options, &AtomicBool::new(false), &|_, _| ())
+}
+
+#[test]
+fn a_new_archive_name_alone_only_moves_the_file() {
+    let folder = Folder::new("archivname");
+    let path = folder.0.join("alt.cbz");
+    book(&path, &[("1.png", png(3)), ("2.png", png(5))], b"");
+    let (data, date) = (fs::read(&path).unwrap(), fs::metadata(&path).unwrap().modified().unwrap());
+    let name = "Asterix - Der Gallier (Ehapa, 1968)";
+    assert!(done(&[retitle(&path, name, Options::default())]));
+    assert_eq!(folder.names(), [format!("{name}.cbz")]);
+    let new = folder.0.join(format!("{name}.cbz"));
+    assert_eq!(fs::read(&new).unwrap(), data);
+    assert_eq!(fs::metadata(&new).unwrap().modified().unwrap(), date);
+    assert_eq!(
+        retitle(&new, name, Options::default()),
+        Ok(Outcome::Skipped("Heißt schon so.".into()))
+    );
+
+    // Nur Groß- und Kleinschreibung: unter Windows dieselbe Datei
+    assert!(done(&[retitle(&new, &name.to_uppercase(), Options::default())]));
+    assert_eq!(folder.names(), [format!("{}.cbz", name.to_uppercase())]);
+
+    // Ein vorhandenes Buch wird nie überschrieben.
+    let other = folder.0.join("anderes.cbz");
+    book(&other, &[("1.png", png(9))], b"");
+    let result = retitle(&other, &name.to_uppercase(), Options::default());
+    assert!(matches!(result, Ok(Outcome::Skipped(reason)) if reason.contains("gibt es schon")));
+    assert_eq!(folder.names().len(), 2);
+}
+
+#[test]
+fn new_archive_name_with_everything_else() {
+    let folder = Folder::new("archivname-alles");
+    let path = folder.example("rar5-solid.rar", "scan.cbr");
+    let options = Options { rename: true, compress: true, ..Default::default() };
+    assert!(done(&[retitle(&path, "A - B (C, 1999)", options.clone())]));
+    assert_eq!(folder.names(), ["A - B (C, 1999).cbz", "scan.cbr.original"]);
+    let pages = content(&folder.0.join("A - B (C, 1999).cbz"));
+    assert!(
+        pages.contains_key("A - B (C, 1999) - 001.jpg")
+            || pages.keys().any(|n| n.starts_with("A - B (C, 1999) - 001."))
+    );
+
+    // Wird es nicht kleiner, zieht das Original um, statt doppelt dazuliegen.
+    let small = folder.0.join("A - B (C, 1999).cbz");
+    let options = Options { compress: true, ..Default::default() };
+    assert!(done(&[retitle(&small, "D", options)]));
+    assert_eq!(folder.names(), ["D.cbz", "scan.cbr.original"]);
+
+    // Im Zielordner liegt eine Kopie, das Original behält seinen Namen.
+    let target = folder.0.join("neu");
+    let options = Options { target: Some(target.clone()), ..Default::default() };
+    assert!(done(&[retitle(&folder.0.join("D.cbz"), "E", options)]));
+    assert!(target.join("E.cbz").exists() && folder.0.join("D.cbz").exists());
+}

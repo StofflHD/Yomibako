@@ -30,6 +30,8 @@ pub struct Options {
     pub webp: bool,
     /// Seiten nach dem Archiv benennen: „Band 1 - 001.jpg“
     pub rename: bool,
+    /// Archive bekommen den Namen aus `Item::name`.
+    pub retitle: bool,
     /// Originale nach erfolgreicher Prüfung löschen statt umbenennen
     pub delete: bool,
     /// Anderer Zielordner; die Originale bleiben dann unberührt.
@@ -41,6 +43,8 @@ pub struct Item {
     pub path: PathBuf,
     /// Unterordner im Zielordner
     pub folder: PathBuf,
+    /// Neuer Name ohne Endung; None behält den alten.
+    pub name: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -69,8 +73,8 @@ pub fn collect(inputs: &[PathBuf], options: &Options) -> Vec<Item> {
         if input.is_dir() {
             let name = input.file_name().map(PathBuf::from).unwrap_or_default();
             visit(input, &name, options, &mut found);
-        } else if wanted(input, options) {
-            found.push(Item { path: input.clone(), folder: PathBuf::new() });
+        } else if input.is_file() && wanted(input, options) {
+            found.push(Item { path: input.clone(), folder: PathBuf::new(), name: None });
         }
     }
     let mut seen = std::collections::HashSet::new();
@@ -98,7 +102,7 @@ fn visit(directory: &Path, folder: &Path, options: &Options, found: &mut Vec<Ite
         if kind.is_dir() {
             visit(&entry.path(), &folder.join(&name), options, found);
         } else if kind.is_file() && wanted(&entry.path(), options) {
-            found.push(Item { path: entry.path(), folder: folder.into() });
+            found.push(Item { path: entry.path(), folder: folder.into(), name: None });
         }
     }
 }
@@ -112,6 +116,7 @@ fn wanted(path: &Path, options: &Options) -> bool {
     if extension == "cbz"
         && !options.compress
         && !options.rename
+        && !options.retitle
         && !matches!(archive::detect(path), Ok(Some(Kind::Rar | Kind::SevenZip)))
     {
         return false;
@@ -182,14 +187,25 @@ fn run(
     let new_names: Vec<String> = names.iter().map(|n| new_name(n)).collect();
     // Nur kleiner machen, oder auch Namen oder Format ändern?
     let only_shrink = kind == Kind::Zip && extension == "cbz" && new_names == names;
-    if only_shrink && in_place && !options.compress {
-        return Ok(Outcome::Skipped("Die Seiten heißen schon wie das Archiv.".into()));
+    // Unter Windows ist „asterix.cbz“ dieselbe Datei wie „Asterix.cbz“.
+    let moves = source.file_name() != output.file_name();
+    if only_shrink && in_place && !moves && !options.compress {
+        return Ok(Outcome::Skipped("Heißt schon so.".into()));
     }
     if output.exists() && !in_place {
         return Ok(Outcome::Skipped(format!(
             "„{}“ gibt es schon.",
             output.file_name().unwrap_or_default().to_string_lossy()
         )));
+    }
+    // Ändert sich nur der Name des Archivs, wird es nicht neu geschrieben. Yomibako erkennt es
+    // dann an Größe und Datum wieder und behält Lesestand und Lesezeichen.
+    let only_move = || {
+        fs::rename(source, &output).map_err(|e| format!("Umbenennen nicht möglich: {e}"))?;
+        Ok(Outcome::Done { output: output.clone(), before, after: before, note: None })
+    };
+    if only_shrink && moves && !options.compress && options.target.is_none() {
+        return only_move();
     }
 
     let mut temporary = output.clone().into_os_string();
@@ -237,6 +253,9 @@ fn run(
 
     let after = fs::metadata(&temporary.0).map_err(|e| e.to_string())?.len();
     if only_shrink && after >= before {
+        if options.target.is_none() && moves {
+            return only_move();
+        }
         if in_place {
             return Ok(Outcome::Skipped("Schon so klein wie möglich.".into()));
         }
@@ -276,12 +295,19 @@ fn shrink(entry: &mut Entry, webp: bool, names: &[String]) {
     }
 }
 
+/// Name ohne Endung; aus „Band 1.part1.rar“ wird „Band 1“.
+pub fn stem(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    match archive::part(&name) {
+        Some((base, _)) if matches!(archive::detect(path), Ok(Some(Kind::Rar))) => base.to_string(),
+        _ => name.rsplit_once('.').map_or(name.as_ref(), |n| n.0).to_string(),
+    }
+}
+
 fn output_path(item: &Item, options: &Options) -> Result<PathBuf> {
-    let name = item.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    // „Band 1.part1.rar“ wird zu „Band 1.cbz“.
-    let stem = match archive::part(&name) {
-        Some((base, _)) if archive::detect(&item.path)? == Some(Kind::Rar) => base,
-        _ => name.rsplit_once('.').map_or(name.as_str(), |n| n.0),
+    let stem = match &item.name {
+        Some(name) if options.retitle => name.clone(),
+        _ => stem(&item.path),
     };
     let directory = match &options.target {
         Some(target) => target.join(&item.folder),

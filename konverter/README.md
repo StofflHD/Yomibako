@@ -1,6 +1,6 @@
 # Yomibako Konverter
 
-Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um, verkleinert CBZ und benennt die Seiten darin um, alles ohne Qualitätsverlust. Zu installieren ist nichts.
+Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um, verkleinert CBZ und benennt Archive und Seiten um, alles ohne Qualitätsverlust. Zu installieren ist nichts.
 
 ## Benutzen
 
@@ -12,13 +12,26 @@ Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um, verk
 | Seiten verlustfrei verkleinern | JPG und PNG werden neu gepackt, auch in vorhandenen CBZ. Ohne diesen Haken bleibt jede Datei darin Byte für Byte gleich. |
 | PNG als verlustfreies WebP | Spart bei PNG deutlich mehr. Die Pixel bleiben gleich, aber die Seiten sind danach keine PNG mehr. Textnotizen in der PNG-Datei entfallen. |
 | Seiten nach dem Archiv benennen | Die Seiten in `Band 1.cbz` heißen danach `Band 1 - 001.jpg`, `Band 1 - 002.jpg` und so weiter. Gezählt wird in der Reihenfolge, in der Yomibako sie zeigt. |
+| Archive umbenennen | Aus Serie, Titel, Verlag und Jahr entsteht der Dateiname, zum Beispiel `Asterix - Band 01 (Ehapa, 1968).cbz`. |
 | Originale löschen | Löscht sie endgültig, nicht in den Papierkorb. Ohne den Haken heißen sie danach `Band 1.cbr.original`. Yomibako übersieht diese Dateien. |
 | In einem anderen Ordner | Legt die Ergebnisse dort mit denselben Unterordnern ab. Die Originale bleiben unberührt. |
+
+## Archive umbenennen
+
+Den Haken bei **Archive umbenennen** setzen und die Felder ausfüllen. Der Name lautet danach `SERIE - TITEL (VERLAG, ERSCHEINUNGSJAHR)`.
+
+- **Serie, Verlag und Erscheinungsjahr** gelten für alle Bücher in der Liste. Der **Titel** steht bei jedem Buch einzeln, dort geht auch ein abweichendes Jahr.
+- Was schon im Dateinamen steht, ist vorausgefüllt. Unter jedem Buch siehst du vorab den neuen Namen.
+- Leere Felder fallen weg, etwa `Asterix (1968)`. Zeichen, die Windows nicht erlaubt, werden ersetzt: Aus `Batman: Jahr Eins` wird `Batman - Jahr Eins`.
+- Lass die Bandnummer im Titel stehen, zum Beispiel `Band 03 - Die Goten`. Yomibako sortiert danach und erkennt damit fehlende Bände.
+- Sind sonst keine Haken gesetzt, ändert sich bei CBZ nur der Dateiname. Yomibako erkennt das Buch wieder und behält Lesestand und Lesezeichen.
+- Kommt Umwandeln, Verkleinern oder das Benennen der Seiten dazu, hält Yomibako das Ergebnis für ein neues Buch. Soll der Lesestand bleiben, mach es in zwei Schritten: erst umwandeln, Yomibako scannen lassen, dann umbenennen.
+- Ein vorhandenes Buch wird nie überschrieben. Heißen zwei gleich, wird das zweite übersprungen.
 
 ## Seiten umbenennen
 
 - Nur umbenennen geht auch: den Haken bei „Seiten verlustfrei verkleinern“ wegnehmen und den bei „Seiten nach dem Archiv benennen“ setzen. Die Bilder selbst bleiben dann Byte für Byte gleich.
-- Der Name kommt vom Archiv. Soll er anders lauten, benenne zuerst das Archiv um.
+- Der Name kommt vom Archiv. Mit **Archive umbenennen** zusammen gilt schon der neue.
 - Unterordner im Archiv fallen weg, die Seiten werden über alle hinweg durchgezählt. So bleibt die Reihenfolge sicher gleich, und damit auch Lesestand und Lesezeichen.
 - `ComicInfo.xml` und andere Dateien behalten ihren Namen.
 - Heißen die Seiten schon so, bleibt das Archiv unverändert.
@@ -46,7 +59,13 @@ Wie viel gespart wird, hängt von den Scans ab. Ein CBZ, das nicht kleiner würd
 yomibako-konverter-cli.exe --komprimieren "D:\Manga"
 ```
 
-Nur umbenennen: `yomibako-konverter-cli.exe --umbenennen "D:\Manga"`. `--hilfe` zeigt alle Optionen.
+Nur umbenennen: `yomibako-konverter-cli.exe --umbenennen "D:\Manga"`. Archive umbenennen:
+
+```bat
+yomibako-konverter-cli.exe --serie "Asterix" --verlag "Ehapa" --jahr 1968 "D:\Comics\Asterix"
+```
+
+`--hilfe` zeigt alle Optionen.
 
 ## Selbst bauen
 
