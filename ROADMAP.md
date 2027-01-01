@@ -4,7 +4,8 @@ Stand: Version 0.35.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine.
 
 ## Offen
 
-- [ ] **Nach Genre und Autor filtern:** in der Bibliothek und per Tipp auf ein Genre oder einen Autor auf der Seite einer Serie
+- [ ] **Nach Genre, Autor, Figur und Verlag filtern:** in der Bibliothek und per Tipp auf einen Namen auf der Seite einer Serie
+- [ ] **Automatische Listen:** einen Filter speichern, etwa „ungelesene Comics von Carlsen“. Neue Bände kommen von selbst dazu (baut auf dem Filter auf).
 - [ ] **Display beim Lesen anlassen**, damit Handy und Tablet nicht dunkel werden (braucht HTTPS)
 - [ ] **Serie vom NAS in den Container kopieren**, um sie auch bei ausgeschaltetem NAS auf allen Geräten zu lesen
 - [ ] **Inducks als Quelle für Disney-Comics:** Geschichten, Autoren, Zeichner und Figuren zu Lustiges Taschenbuch, Micky Maus und weiteren (ohne Cover, mit Hinweis auf Inducks)
