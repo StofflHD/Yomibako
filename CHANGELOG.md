@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.32.0
+
+- Der Konverter benennt auf Wunsch die Seiten nach dem Archiv: `Band 1.cbz` enthält danach `Band 1 - 001.jpg`, `Band 1 - 002.jpg` und so weiter. Die Reihenfolge bleibt gleich.
+- Umbenannte Seiten sind in Yomibako sofort lesbar, auch vor dem nächsten Scan.
+
 ## 0.31.0
 
 - Yomibako Konverter für Windows: wandelt CBR und CB7 verlustfrei in CBZ um und verkleinert vorhandene CBZ verlustfrei. Anleitung in [konverter/README.md](konverter/README.md).

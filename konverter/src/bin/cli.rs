@@ -13,6 +13,8 @@ Aufruf: yomibako-konverter-cli [Optionen] DATEI|ORDNER ...
 
   --komprimieren   Seiten verlustfrei verkleinern, auch in vorhandenen CBZ
   --webp           dabei PNG-Seiten als verlustfreies WebP speichern
+  --umbenennen     Seiten nach dem Archiv benennen, auch in vorhandenen CBZ:
+                   aus „Band 1.cbz“ kommen „Band 1 - 001.jpg“, „Band 1 - 002.jpg“ …
   --loeschen       Originale nach erfolgreicher Prüfung löschen
                    (sonst heißen sie danach „Name.cbr.original“)
   --ziel ORDNER    Ergebnisse dort ablegen, Originale nicht anfassen
@@ -25,6 +27,7 @@ fn main() -> ExitCode {
         match argument.to_str() {
             Some("--komprimieren") => options.compress = true,
             Some("--webp") => (options.compress, options.webp) = (true, true),
+            Some("--umbenennen") => options.rename = true,
             Some("--loeschen") => options.delete = true,
             Some("--ziel") => match arguments.next() {
                 Some(target) => options.target = Some(target.into()),

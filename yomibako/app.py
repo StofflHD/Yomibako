@@ -678,7 +678,7 @@ def book_detail(
     if dimensions is None:
         # Erst beim ersten Öffnen ermitteln, damit der Scan schnell bleibt.
         with open_book(request, book) as archive:
-            dimensions = dumps(archive.dimensions(json.loads(book["pages"])))
+            dimensions = dumps(archive.dimensions(archive.current(json.loads(book["pages"]))))
         with db:
             db.execute(
                 "UPDATE books SET dimensions = ? WHERE id = ? AND mtime = ?",
@@ -763,14 +763,15 @@ def page_image(
     if not 0 <= page < len(names):
         raise HTTPException(404, "Diese Seite gibt es nicht.")
     with open_book(request, book) as archive:
-        data = archive.read(names[page])
+        name = archive.current(names)[page]
+        data = archive.read(name)
     if small:
         with request.app.state.cover_slots:
             reduced = shrink(data)
         if reduced:
             headers = {"Cache-Control": IMMUTABLE}
             return Response(reduced, media_type="image/webp", headers=headers)
-    media_type = IMAGE_TYPES[PurePosixPath(names[page]).suffix.lower()]
+    media_type = IMAGE_TYPES[PurePosixPath(name).suffix.lower()]
     return Response(data, media_type=media_type, headers={"Cache-Control": IMMUTABLE})
 
 
@@ -785,7 +786,7 @@ def cover(book_id: int, request: Request, user: Viewer, db: Db):
         with state.cover_slots:  # auf kleinen Containern nicht alles zugleich rechnen
             if not target.exists():
                 with open_book(request, book, whole=False) as archive:
-                    data = archive.preview(names[0], 400)
+                    data = archive.preview(archive.current(names)[0], 400)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 for old in target.parent.glob(f"{book_id}-*.webp"):
                     old.unlink(missing_ok=True)
@@ -803,7 +804,7 @@ def thumbnail(book_id: int, page: int, request: Request, user: Viewer, db: Db):
     if not 0 <= page < len(names):
         raise HTTPException(404, "Diese Seite gibt es nicht.")
     with request.app.state.cover_slots, open_book(request, book) as archive:
-        data = archive.preview(names[page], 200)
+        data = archive.preview(archive.current(names)[page], 200)
     return Response(data, media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
 
 

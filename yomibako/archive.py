@@ -119,6 +119,14 @@ class Book:
                 raise BookError(f"Ordner nicht lesbar: {exc}") from exc
         return sorted(filter(is_image, names), key=page_key)
 
+    def current(self, names: list[str]) -> list[str]:
+        """Die Namen der Seiten, auch wenn sie seit dem letzten Scan umbenannt wurden."""
+        if self._zip and any(name not in self._zip.NameToInfo for name in names):
+            now = self.pages()
+            if len(now) == len(names):
+                return now
+        return names
+
     def _from_pdf(self, action, *args):
         try:
             return action(self.path, *args)

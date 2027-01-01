@@ -1,6 +1,6 @@
 # Yomibako Konverter
 
-Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um und verkleinert CBZ, beides ohne Qualitätsverlust. Zu installieren ist nichts.
+Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um, verkleinert CBZ und benennt die Seiten darin um, alles ohne Qualitätsverlust. Zu installieren ist nichts.
 
 ## Benutzen
 
@@ -9,10 +9,19 @@ Programm für Windows 10 und 11 (64 Bit). Es wandelt CBR und CB7 in CBZ um und v
 
 | Einstellung | Wirkung |
 |---|---|
-| Seiten verlustfrei verkleinern | JPG und PNG werden neu gepackt, auch in vorhandenen CBZ. Ohne den Haken werden nur CBR, CB7, RAR, 7Z und ZIP umgewandelt, und jede Datei darin bleibt Byte für Byte gleich. |
+| Seiten verlustfrei verkleinern | JPG und PNG werden neu gepackt, auch in vorhandenen CBZ. Ohne diesen Haken bleibt jede Datei darin Byte für Byte gleich. |
 | PNG als verlustfreies WebP | Spart bei PNG deutlich mehr. Die Pixel bleiben gleich, aber die Seiten sind danach keine PNG mehr. Textnotizen in der PNG-Datei entfallen. |
+| Seiten nach dem Archiv benennen | Die Seiten in `Band 1.cbz` heißen danach `Band 1 - 001.jpg`, `Band 1 - 002.jpg` und so weiter. Gezählt wird in der Reihenfolge, in der Yomibako sie zeigt. |
 | Originale löschen | Löscht sie endgültig, nicht in den Papierkorb. Ohne den Haken heißen sie danach `Band 1.cbr.original`. Yomibako übersieht diese Dateien. |
 | In einem anderen Ordner | Legt die Ergebnisse dort mit denselben Unterordnern ab. Die Originale bleiben unberührt. |
+
+## Seiten umbenennen
+
+- Nur umbenennen geht auch: den Haken bei „Seiten verlustfrei verkleinern“ wegnehmen und den bei „Seiten nach dem Archiv benennen“ setzen. Die Bilder selbst bleiben dann Byte für Byte gleich.
+- Der Name kommt vom Archiv. Soll er anders lauten, benenne zuerst das Archiv um.
+- Unterordner im Archiv fallen weg, die Seiten werden über alle hinweg durchgezählt. So bleibt die Reihenfolge sicher gleich, und damit auch Lesestand und Lesezeichen.
+- `ComicInfo.xml` und andere Dateien behalten ihren Namen.
+- Heißen die Seiten schon so, bleibt das Archiv unverändert.
 
 ## Was „verlustfrei“ hier heißt
 
@@ -37,7 +46,7 @@ Wie viel gespart wird, hängt von den Scans ab. Ein CBZ, das nicht kleiner würd
 yomibako-konverter-cli.exe --komprimieren "D:\Manga"
 ```
 
-`--hilfe` zeigt alle Optionen.
+Nur umbenennen: `yomibako-konverter-cli.exe --umbenennen "D:\Manga"`. `--hilfe` zeigt alle Optionen.
 
 ## Selbst bauen
 

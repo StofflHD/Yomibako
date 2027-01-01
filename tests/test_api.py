@@ -355,3 +355,22 @@ def test_user_management(admin, login):
     assert client.get("/api/me").json()["role"] == "guest"
     me = admin.get("/api/me").json()["id"]
     assert admin.delete(f"/api/admin/users/{me}").status_code == 400
+
+
+def test_renamed_pages_are_readable_before_the_next_scan(reader, library):
+    path = library.media_dir / "Testserie" / "Band 2.cbz"
+    series = reader.get("/api/series").json()
+    series_id = next(s["id"] for s in series if s["title"] == "Testserie")
+    books = reader.get(f"/api/series/{series_id}").json()["books"]
+    book = next(b["id"] for b in books if b["title"] == "Band 2")
+
+    make_cbz(path, names=[f"Band 2 - {n:03}.jpg" for n in (1, 2, 3)])
+    for url in ("pages/2", "thumbs/1", "cover"):
+        response = reader.get(f"/api/books/{book}/{url}")
+        assert response.status_code == 200, (url, response.text)
+    dimensions = reader.get(f"/api/books/{book}").json()["dimensions"]
+    assert len(dimensions) == 3 and [0, 0] not in dimensions
+
+    # Andere Seitenzahl: Dann ist unklar, welche Seite gemeint war.
+    make_cbz(path, names=["x1.jpg", "x2.jpg"])
+    assert reader.get(f"/api/books/{book}/pages/0").status_code == 422
