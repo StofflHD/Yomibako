@@ -1,10 +1,12 @@
 # Roadmap
 
-Stand: Version 0.24.0. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
+Stand: Version 0.24.0. Die Reihenfolge ist ein Vorschlag, Termine gibt es keine. Was schon fertig ist, steht im [Changelog](CHANGELOG.md).
 
 ## Offen
 
-Gerade nichts.
+- [ ] **Nach Genre und Autor filtern:** in der Bibliothek und per Tipp auf ein Genre oder einen Autor auf der Seite einer Serie
+- [ ] **Display beim Lesen anlassen**, damit Handy und Tablet nicht dunkel werden (braucht HTTPS)
+- [ ] **Serie vom NAS in den Container kopieren**, um sie auch bei ausgeschaltetem NAS auf allen Geräten zu lesen
 
 ## Bewusst nicht geplant
 
