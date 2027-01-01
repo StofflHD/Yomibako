@@ -134,5 +134,15 @@
   "Das NAS hat die Verbindung getrennt.": "The NAS closed the connection.",
   "Unerwartet große Antwort vom NAS.": "Unexpectedly large answer from the NAS.",
   "Der Ordner lässt sich nicht vollständig auflisten.": "The folder cannot be listed completely.",
-  "Das liegt nicht mehr im Papierkorb.": "This is no longer in the trash."
+  "Das liegt nicht mehr im Papierkorb.": "This is no longer in the trash.",
+  "Gib den Ordner mit vollem Pfad an, etwa /mnt/backup.": "Enter the full path of the folder, such as /mnt/backup.",
+  "Den Ordner {0} gibt es im Container nicht.": "The folder {0} does not exist in the container.",
+  "Den Ordner {0} darf Yomibako nicht lesen.": "Yomibako is not allowed to read the folder {0}.",
+  "In den Ordner {0} darf Yomibako nicht schreiben.": "Yomibako is not allowed to write to the folder {0}.",
+  "Die Adresse muss eine IP-Adresse sein, etwa 0.0.0.0.": "The address must be an IP address, such as 0.0.0.0.",
+  "Die Adresse {0} gehört nicht zu diesem Container.": "The address {0} does not belong to this container.",
+  "Port {0} ist belegt oder nicht erlaubt.": "Port {0} is in use or not allowed.",
+  "Medienordner und Ordner für Uploads müssen getrennt sein.": "The media folder and the upload folder must be separate.",
+  "Sicherungen dürfen nicht im Medienordner liegen.": "Backups must not be stored in the media folder.",
+  "„{0}“ ist keine IP-Adresse und kein Netz wie 192.168.1.0/24.": "“{0}” is neither an IP address nor a network such as 192.168.1.0/24."
 }

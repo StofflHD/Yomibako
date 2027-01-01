@@ -160,6 +160,8 @@ def test_home_splits_mangas_and_comics(admin, library, db):
     comics, mangas = names(admin, "comics"), names(admin, "mangas")
     assert len(comics) == 7
     assert comics == ["Bunt", *(f"Held {n}" for n in range(9, 3, -1))]
+    listed = {s["title"]: s["comic"] for s in admin.get("/api/series").json()}
+    assert listed["Held 1"] and listed["Bunt"] and not listed["Serie"] and not listed["Grau"]
     assert set(mangas) == {"Einzeln", "Serie", "Grau", "Testserie", "Einzelband"}
     # Von AniList zugeordnet: auch farbig und aus Korea ein Manga
     (series_id,) = db.execute("SELECT id FROM series WHERE title = 'Bunt'").fetchone()

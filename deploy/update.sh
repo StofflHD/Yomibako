@@ -60,9 +60,9 @@ if ! bash "$tmp/deploy/install.sh" --quiet >"$log" 2>&1; then
   die "Installation fehlgeschlagen (Protokoll: $log)"
 fi
 
-port=$(sed -n 's/^YOMIBAKO_PORT=//p' /etc/yomibako.env | tail -n1)
+address=$(/usr/local/bin/yomibako address)
 for _ in $(seq 1 30); do
-  if curl -fs --max-time 2 "http://127.0.0.1:${port:-8080}/api/health" >/dev/null; then
+  if curl -fs --max-time 2 "http://$address/api/health" >/dev/null; then
     ok "Yomibako ${BD}$(/opt/yomibako/venv/bin/yomibako --version)${CL} läuft"
     exit 0
   fi

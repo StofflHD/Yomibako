@@ -79,7 +79,7 @@
     {#if data.copy_dir}
       <p class="muted">{t('Kopie in')} <code>{data.copy_dir}</code>{data.copied_at ? t(', zuletzt abgeglichen {0}', date(data.copied_at)) : ''}</p>
     {:else}
-      <p class="muted">{t('Die Sicherungen liegen nur in diesem Container. Lade ab und zu eine herunter oder richte einen zweiten Ort ein (')}<code>YOMIBAKO_BACKUP_COPY_DIR</code>{t(', siehe README).')}</p>
+      <p class="muted">{t('Die Sicherungen liegen nur in diesem Container. Lade ab und zu eine herunter oder trage oben unter „Server-Einstellungen“ einen zweiten Ort ein.')}</p>
     {/if}
     {#if data.error}<p class="error">{t('Die letzte Sicherung oder Kopie ist fehlgeschlagen: {0}', tr(data.error))}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}

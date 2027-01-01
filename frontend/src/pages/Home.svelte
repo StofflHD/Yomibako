@@ -3,7 +3,7 @@
   import { api } from '../lib/api.js';
   import Cover from '../lib/Cover.svelte';
   import Grid from '../lib/Grid.svelte';
-  import SeriesCover from '../lib/SeriesCover.svelte';
+  import Kinds from '../lib/Kinds.svelte';
   import { app, toast } from '../lib/state.svelte.js';
 
   let data = $state(null);
@@ -93,16 +93,7 @@
     {#if data.new_mangas.length || data.new_comics.length}
       <section class="stack">
         <h1>{t('Neu hinzugefügt')}</h1>
-        <div class="stack kinds">
-          {#each [[t('Mangas'), data.new_mangas], [t('Comics'), data.new_comics]] as [name, entries] (name)}
-            {#if entries.length}
-              <section class="stack" aria-label={name}>
-                <h2>{name}</h2>
-                <Grid>{#each entries as series (series.id)}<SeriesCover {series} />{/each}</Grid>
-              </section>
-            {/if}
-          {/each}
-        </div>
+        <Kinds mangas={data.new_mangas} comics={data.new_comics} />
       </section>
     {:else if data.empty}
       <section class="stack">
@@ -121,7 +112,6 @@
 <style>
   .sections { gap: 48px; }
   .item { min-width: 0; }
-  .kinds { gap: 36px; }
   .actions { display: grid; gap: 6px; margin-top: 10px; }
   .actions button { padding: 0 6px; font-size: 0.9rem; }
 </style>

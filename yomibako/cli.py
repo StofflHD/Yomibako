@@ -3,8 +3,9 @@ import getpass
 import logging
 import secrets
 import sys
+import threading
 
-from . import __version__, auth
+from . import __version__, auth, options
 from . import db as database
 from .config import Config
 
@@ -24,11 +25,23 @@ def main() -> None:
     for command in (add, reset):
         command.add_argument("--stdin", action="store_true", help="Passwort von stdin lesen")
     sub.add_parser("user-list", help="Benutzer auflisten")
+    sub.add_parser("address", help="Adresse ausgeben, unter der der Server hier antwortet")
+    sub.add_parser(
+        "settings-reset", help="Server-Einstellungen aus der Verwaltung verwerfen, es gilt die .env"
+    )
     args = parser.parse_args()
 
-    config = Config()
+    config = options.load()
     if args.command == "serve":
         serve(config)
+        return
+    if args.command == "address":
+        host = {"0.0.0.0": "127.0.0.1", "::": "[::1]"}.get(config.host, config.host)
+        print(f"{host}:{config.port}")
+        return
+    if args.command == "settings-reset":
+        config.options_file.unlink(missing_ok=True)
+        print("Es gilt wieder die .env. Jetzt neu starten: systemctl restart yomibako")
         return
 
     database.migrate(config.db_path)
@@ -77,11 +90,36 @@ def serve(config: Config) -> None:
     from .app import create_app
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    uvicorn.run(
-        create_app(config),
-        host=config.host,
-        port=config.port,
-        proxy_headers=True,
-        forwarded_allow_ips=config.trusted_proxies,
-        access_log=False,
-    )
+    while True:
+        options.ensure_reachable(config)
+        app = create_app(config)
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                host=config.host,
+                port=config.port,
+                proxy_headers=True,
+                forwarded_allow_ips=config.trusted_proxies,
+                access_log=False,
+                timeout_graceful_shutdown=5,
+            )
+        )
+        again = threading.Event()
+
+        def restart(server=server, again=again) -> None:
+            again.set()
+            server.should_exit = True
+
+        app.state.restart = restart
+        try:
+            server.run()
+        except KeyboardInterrupt:
+            return
+        if not server.started:
+            sys.exit(3)
+        if not again.is_set():
+            return
+        if config.share:
+            # Kann bei einem hängenden NAS dauern.
+            threading.Thread(target=config.share.close, daemon=True).start()
+        config = options.load()

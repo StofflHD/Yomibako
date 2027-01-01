@@ -232,7 +232,7 @@ push_app() {
 wait_for_web() {
   local _
   for _ in $(seq 1 30); do
-    ct_exec ". /etc/yomibako.env; curl -fs --max-time 2 http://127.0.0.1:\$YOMIBAKO_PORT/api/health" \
+    ct_exec "curl -fs --max-time 2 http://\$(/usr/local/bin/yomibako address)/api/health" \
       >/dev/null 2>&1 && return 0
     sleep 2
   done
@@ -243,7 +243,7 @@ wait_for_web() {
 ct_url() {
   local ip port
   ip=$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')
-  port=$(ct_exec "sed -n 's/^YOMIBAKO_PORT=//p' /etc/yomibako.env" | tail -n1)
+  port=$(ct_exec "/usr/local/bin/yomibako address" | sed 's/.*://')
   echo "http://$ip:${port:-$PORT}"
 }
 
@@ -355,7 +355,7 @@ do_install() {
     echo "  Oder Host-Ordner: pct set $CTID -mp0 /pfad/auf/dem/host,mp=/mnt/manga,ro=1 && pct reboot $CTID"
   fi
   echo "  Aktualisieren:   pct exec $CTID -- update"
-  echo "  Einstellungen:   pct exec $CTID -- nano /etc/yomibako.env"
+  echo "  Einstellungen:   im Browser unter Verwaltung → Server-Einstellungen"
   echo -e "  ${YW}Die Verbindung ist unverschlüsselt (HTTP). Nur im Heimnetz, per VPN oder hinter einem HTTPS-Proxy benutzen.${CL}"
 }
 
