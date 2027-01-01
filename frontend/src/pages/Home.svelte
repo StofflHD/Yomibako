@@ -98,13 +98,7 @@
             {#if entries.length}
               <section class="stack" aria-label={name}>
                 <h2>{name}</h2>
-                <Grid>
-                  {#each entries as entry (`${entry.series_id ? 'b' : 's'}${entry.id}`)}
-                    {#if entry.series_id}
-                      <Cover href="#/read/{entry.id}" id={entry.id} version={entry.version} available={entry.available} title={entry.title} done={entry.completed} />
-                    {:else}<SeriesCover series={entry} />{/if}
-                  {/each}
-                </Grid>
+                <Grid>{#each entries as series (series.id)}<SeriesCover {series} />{/each}</Grid>
               </section>
             {/if}
           {/each}

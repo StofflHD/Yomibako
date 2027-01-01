@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.27.0
+
+- Lose Bücher in Ordnern wie `Comics` oder `Manga` erscheinen auch in der Bibliothek einzeln statt als eine gemeinsame Serie. Lesestände und Lesezeichen bleiben erhalten.
+
 ## 0.26.0
 
 - Die Startseite zeigt unter „Neu hinzugefügt“ die sieben neuesten Mangas und die sieben neuesten Comics in zwei Spalten. Lose Bücher in Ordnern wie `Comics` oder `Manga` erscheinen dort einzeln.

@@ -4,11 +4,12 @@ import sqlite3
 import zipfile
 
 import pytest
+from conftest import make_cbz
 from PIL import Image, ImageDraw, ImageOps
 
 from yomibako import anilist, direction
 from yomibako import db as database
-from yomibako.scanner import ScanWorker
+from yomibako.scanner import ScanWorker, scan
 
 
 def draw(colors, seed=0, tint=None, fmt="JPEG"):
@@ -160,10 +161,6 @@ def test_home_splits_mangas_and_comics(admin, library, db):
     assert len(comics) == 7
     assert comics == ["Bunt", *(f"Held {n}" for n in range(9, 3, -1))]
     assert set(mangas) == {"Einzeln", "Serie", "Grau", "Testserie", "Einzelband"}
-    # Lose Bücher führen direkt zum Buch, Serien zur Serie.
-    home = admin.get("/api/home").json()
-    assert {e["title"]: "series_id" in e for e in home["new_mangas"]}["Einzeln"]
-    assert not any("series_id" in e for e in home["new_comics"] if e["title"] == "Bunt")
     # Von AniList zugeordnet: auch farbig und aus Korea ein Manga
     (series_id,) = db.execute("SELECT id FROM series WHERE title = 'Bunt'").fetchone()
     found = {"id": 7, "title": {"english": "Bunt"}, "countryOfOrigin": "KR"}
@@ -179,3 +176,61 @@ def test_judges_each_series_once(library, monkeypatch):
     assert sorted(asked) == ["Band 1.cbz", "Einzelband.cbz"]
     worker.judge_series()
     assert len(asked) == 2
+
+
+def test_loose_books_are_split_up_after_an_update(admin, library, db, monkeypatch):
+    for name in ("Held.cbz", "Fee.cbz", "Reihe/1.cbz", "Reihe/2.cbz"):
+        make_cbz(library.upload_dir / "Comic's" / name)
+        make_cbz(library.media_dir / "Manga's" / name)
+    worker = admin.app.state.scanner
+    with monkeypatch.context() as patch:
+        patch.setattr(direction, "is_collection", lambda _: False)  # Stand bis 0.26
+        worker.scan_local()
+        scan(db, library.media_dir)
+    (old,) = [s for s in admin.get("/api/series").json() if s["title"] == "Comic's"]
+    books = admin.get(f"/api/series/{old['id']}").json()["books"]
+    assert [b["title"] for b in books] == ["Fee", "Held"]
+    held = books[1]["id"]
+    admin.put(f"/api/books/{held}/progress", json={"page": 1})
+    admin.put(f"/api/series/{old['id']}/favorite")
+    settings = {"mode": "double", "direction": "ltr", "fit": "width", "crop": True}
+    admin.put(f"/api/series/{old['id']}/settings", json=settings)
+    admin.patch(f"/api/admin/series/{old['id']}", json={"summary": "Alles Mögliche"})
+
+    worker.scan_local()  # teilt auch die vom NAS auf, ohne sie zu lesen
+    found = [s["title"] for s in admin.get("/api/series").json()]
+    assert "Comic's" not in found and "Manga's" not in found
+    # Gleichnamige vom NAS und aus dem lokalen Ordner gehören weiter zusammen.
+    assert found.count("Held") == found.count("Fee") == found.count("Reihe") == 1
+    detail = admin.get(f"/api/books/{held}").json()
+    assert (detail["page"], detail["settings"], detail["next"]) == (1, settings, None)
+    series = admin.get(f"/api/series/{detail['series_id']}").json()
+    assert (series["title"], series["favorite"], series["summary"]) == ("Held", 1, "")
+    before = [tuple(r) for r in db.execute("SELECT id, series_id, shelf_id FROM books")]
+    scan(db, library.media_dir)
+    worker.scan_local()
+    assert before == [tuple(r) for r in db.execute("SELECT id, series_id, shelf_id FROM books")]
+
+
+def test_moving_in_and_out_of_a_collection(admin, library, db):
+    for n in (1, 2):
+        make_cbz(library.upload_dir / "Reihe" / f"Band {n}.cbz")
+    admin.app.state.scanner.scan_local()
+
+    def shelves():
+        rows = db.execute(
+            "SELECT b.id, s.path FROM books b JOIN series s ON s.id = b.shelf_id"
+            " WHERE b.path LIKE '@lokal/%' AND NOT b.missing ORDER BY b.path"
+        )
+        return [tuple(r) for r in rows]
+
+    before = shelves()
+    assert [path for _, path in before] == ["@lokal/Reihe"] * 2
+    for source, target, expected in (
+        ("Reihe", "Comics", ["@lokal/Comics/Band 1.cbz", "@lokal/Comics/Band 2.cbz"]),
+        ("Comics", "Reihe", ["@lokal/Reihe"] * 2),
+    ):
+        body = {"path": source, "name": target}
+        assert admin.post("/api/admin/files/rename", json=body).status_code in (200, 204)
+        assert [path for _, path in shelves()] == expected
+        assert [n for n, _ in shelves()] == [n for n, _ in before]

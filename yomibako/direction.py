@@ -31,7 +31,7 @@ def from_path(path: str) -> str | None:
 
 
 def is_collection(path: str) -> bool:
-    """Ein Ordner wie „Comics“, in dem Bücher lose liegen, ist keine Serie."""
+    """Ein Ordner wie „Comics“, ist keine Serie; lose Bücher darin sind je eine eigene."""
     return bool(by_folder(PurePosixPath(path).name))
 
 

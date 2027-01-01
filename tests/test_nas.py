@@ -14,7 +14,7 @@ from yomibako.probe import Probe
 @pytest.fixture
 def client(config, app_client):
     for n in (1, 2, 3):
-        make_cbz(config.media_dir / "Manga" / f"Serie v{n}.cbz", pages=n + 2)
+        make_cbz(config.media_dir / "Nordwind" / f"Serie v{n}.cbz", pages=n + 2)
     make_cbz(config.media_dir / "Andere.cbz")
     return app_client()
 
@@ -25,7 +25,7 @@ def local(client, config, name, pages):
     return path
 
 
-def shelf(client, title="Manga"):
+def shelf(client, title="Nordwind"):
     (item,) = [s for s in client.get("/api/series").json() if s["title"] == title]
     return item, client.get(f"/api/series/{item['id']}").json()["books"]
 
@@ -37,8 +37,8 @@ def go_offline(client):
 
 def test_same_series_is_merged_in_order(client, config):
     before, _ = shelf(client)
-    local(client, config, "manga/Serie v10.cbz", 4)
-    path = local(client, config, "manga/Serie v2a.cbz", 9)
+    local(client, config, "nordwind/Serie v10.cbz", 4)
+    path = local(client, config, "nordwind/Serie v2a.cbz", 9)
     item, books = shelf(client)
     assert item["id"] == before["id"] and item["book_count"] == 5
     titles = ["Serie v1", "Serie v2", "Serie v2a", "Serie v3", "Serie v10"]
@@ -59,7 +59,7 @@ def test_same_book_appears_once_and_progress_follows(client, config):
     client.put(f"/api/books/{remote}/progress", json={"page": 1})
     client.post("/api/bookmarks", json={"book_id": remote, "page": 1})
     client.put(f"/api/books/{remote}/solo", json={"pages": [1]})
-    path = local(client, config, "Manga/Serie v1.cbz", 3)
+    path = local(client, config, "Nordwind/Serie v1.cbz", 3)
     _, books = shelf(client)
     assert len(books) == 3 and books[0]["id"] != remote and books[0]["page"] == 1
     assert [m["book_id"] for m in client.get("/api/bookmarks").json()] == [books[0]["id"]]
@@ -75,23 +75,23 @@ def test_same_book_appears_once_and_progress_follows(client, config):
 
 
 def test_settings_survive_merging(config, app_client):
-    make_cbz(config.upload_dir / "Manga" / "9.cbz")
+    make_cbz(config.upload_dir / "Nordwind" / "9.cbz")
     client = app_client()
     settings = {"mode": "double", "direction": "ltr", "fit": "width", "crop": True}
     client.put(f"/api/series/{shelf(client)[0]['id']}/settings", json=settings)
-    make_cbz(config.media_dir / "Manga" / "1.cbz")
+    make_cbz(config.media_dir / "Nordwind" / "1.cbz")
     client.app.state.scanner._scan_media(False)
     _, books = shelf(client)
     assert client.get(f"/api/books/{books[0]['id']}").json()["settings"] == settings
 
 
 def test_different_books_are_not_hidden(client, config):
-    local(client, config, "Manga/Serie v1.cbz", 20)
+    local(client, config, "Nordwind/Serie v1.cbz", 20)
     assert len(shelf(client)[1]) == 4
 
 
 def test_offline_books_are_marked(client, config):
-    local(client, config, "Manga/Serie v4.cbz", 5)
+    local(client, config, "Nordwind/Serie v4.cbz", 5)
     _, books = shelf(client)
     assert all(b["available"] for b in books)
     assert client.get("/api/admin/scan").json()["media_online"]
@@ -171,7 +171,7 @@ def test_purge_only_removes_missing_books(client, config, db):
     for book in books:
         client.put(f"/api/books/{book['id']}/progress", json={"page": 1})
         client.get(f"/api/books/{book['id']}/cover")
-    (config.media_dir / "Manga" / "Serie v1.cbz").unlink()
+    (config.media_dir / "Nordwind" / "Serie v1.cbz").unlink()
     client.app.state.scanner._scan_media(False)
     missing = client.get("/api/admin/scan").json()["missing"]
     assert [m["path"].endswith("Serie v1.cbz") for m in missing] == [True]
@@ -181,7 +181,7 @@ def test_purge_only_removes_missing_books(client, config, db):
     assert [b["page"] for b in shelf(client)[1]] == [1, 1]
     assert not list(config.cover_dir.glob(f"{books[0]['id']}-*"))
     # Ganze Serie weg: Auch sie verschwindet aus der Datenbank.
-    shutil.rmtree(config.media_dir / "Manga")
+    shutil.rmtree(config.media_dir / "Nordwind")
     client.app.state.scanner._scan_media(False)
     client.post("/api/admin/missing/delete", json=body)
     assert [r["path"] for r in db.execute("SELECT path FROM series")] == ["Andere.cbz"]

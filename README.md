@@ -41,7 +41,7 @@ CBR- und CB7-Dateien werden beim ersten Öffnen einmal entpackt und zwischengesp
 └── Einzelband.cbz         wird eine eigene Serie
 ```
 
-Der Ordner über einem Buch ist die Serie. Weitere Ebenen darüber, etwa nach Genre, sind erlaubt. Symbolische Links werden übersprungen.
+Der Ordner über einem Buch ist die Serie. Weitere Ebenen darüber, etwa nach Genre, sind erlaubt. Liegt ein Buch lose in einem Ordner namens `Comics` oder `Manga`, wird es wie im obersten Ordner eine eigene Serie. Mehrere Bände einer Reihe gehören dort also in einen Unterordner. Symbolische Links werden übersprungen.
 
 ## Installation (Proxmox)
 

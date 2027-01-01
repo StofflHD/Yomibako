@@ -120,7 +120,46 @@ def walk(root: Path) -> tuple[dict[str, Found], list[str]]:
 
 def series_path(book_path: str) -> str:
     parent = str(PurePosixPath(book_path).parent)
-    return book_path if parent in (".", LOCAL.rstrip("/")) else parent
+    loose = parent in (".", LOCAL.rstrip("/")) or direction.is_collection(parent)
+    return book_path if loose else parent
+
+
+def split_collections(db: sqlite3.Connection) -> None:
+    """Bis 0.26 waren lose Bücher in Ordnern wie „Comics“ zusammen eine Serie.
+
+    Braucht die Dateien nicht, klappt also auch bei ausgeschaltetem NAS.
+    """
+    with db:
+        db.execute("BEGIN IMMEDIATE")  # lokaler und NAS-Scan laufen nebeneinander
+        rows = db.execute(
+            "SELECT b.id, b.path, b.shelf_id, s.path AS series FROM books b"
+            " JOIN series s ON s.id = b.series_id WHERE b.path != s.path"
+        ).fetchall()
+        split = []
+        for book in rows:
+            if series_path(book["path"]) != book["path"]:
+                continue
+            series_id = ensure_series(db, book["path"], None)
+            db.execute(
+                "UPDATE books SET series_id = ?, shelf_id = ? WHERE id = ?",
+                (series_id, series_id, book["id"]),
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO series_settings"
+                " (user_id, series_id, mode, direction, fit, crop)"
+                " SELECT user_id, ?, mode, direction, fit, crop FROM series_settings"
+                " WHERE series_id = ?",
+                (series_id, book["shelf_id"]),
+            )
+            for table in ("favorites", "hidden_series"):
+                db.execute(
+                    f"INSERT OR IGNORE INTO {table} SELECT user_id, ? FROM {table}"
+                    " WHERE series_id = ?",
+                    (series_id, book["shelf_id"]),
+                )
+            split.append(series_id)
+    for series_id in split:
+        refresh_series(db, series_id)
 
 
 def is_local(path: str) -> bool:
@@ -144,6 +183,7 @@ def scan(
     started = time.time()
     if not root.is_dir():
         raise RuntimeError(f"Der Medienordner {root} ist nicht erreichbar.")
+    split_collections(db)
     found, failed = walk(root)
     found = {prefix + p: replace(f, path=prefix + p) for p, f in found.items()}
     known = {
