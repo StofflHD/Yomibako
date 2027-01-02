@@ -5,7 +5,8 @@
   let failed = $state(false);
 </script>
 
-<a {href} class={{ away: !available }}>
+<!-- Lange Namen sind auf zwei Zeilen gekürzt; die Maus zeigt sie ganz. -->
+<a {href} {title} class={{ away: !available }}>
   <div class="image">
     {#if failed}
       <span class="fallback">{title}</span>

@@ -171,10 +171,11 @@ test('Die Bibliothek lädt nur bei Änderungen neu', async ({ page }) => {
   expect(calls).toBe(2);
 });
 
-test('Vom Ende der Bibliothek zurück zum Anfang', async ({ page }) => {
+test('Bibliothek: ganzer Name unter der Maus, vom Ende zurück zum Anfang', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Zum Anfang' });
   await page.setViewportSize({ width: 400, height: 500 });
   await page.goto('/#/library');
+  await expect(page.getByRole('link', { name: 'Papierkraniche' })).toHaveAttribute('title', 'Papierkraniche');
   await button.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
   await button.click();

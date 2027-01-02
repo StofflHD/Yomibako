@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.40.1
+
+- Fährt die Maus über ein Cover, erscheint der ganze Name, auch wenn er darunter gekürzt ist.
+
 ## 0.40.0
 
 - In der Bibliothek steht am Ende der Liste der Knopf „Zum Anfang“.
