@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.38.0
+
+- Reggae One nur noch für Logo und Überschriften. Alles andere steht in M PLUS Rounded 1c, das ist in langen Listen besser lesbar.
+
 ## 0.37.0
 
 - Neue Schrift für die ganze Oberfläche: Reggae One, auch für japanische Titel. Sie wird mitgeliefert, es wird nichts aus dem Internet geladen.

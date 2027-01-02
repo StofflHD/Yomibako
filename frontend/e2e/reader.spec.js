@@ -340,16 +340,18 @@ test('Fehlende Bände', async ({ page }) => {
   await expect(page.getByText('Es fehlen die Bände 2, 4–5')).toBeVisible();
 });
 
-test('Die Schrift kommt von Yomibako selbst und ist offline dabei', async ({ page }) => {
+test('Die Schriften kommen von Yomibako selbst und sind offline dabei', async ({ page }) => {
   const problems = [];
   page.on('console', (message) => /font|content security/i.test(message.text()) && problems.push(message.text()));
   await page.goto('/#/library');
   await expect(page.getByRole('heading', { name: 'Bibliothek' })).toBeVisible();
-  const loaded = (text) => page.evaluate(async (t) => (await document.fonts.load("16px 'Reggae One'", t)).length, text);
-  expect(await loaded('Größe')).toBeGreaterThan(0);
-  expect(await loaded('漫画')).toBeGreaterThan(0);
+  const loaded = (font, text) => page.evaluate(async ([f, t]) => (await document.fonts.load(f, t)).length, [font, text]);
+  for (const font of ["16px 'Reggae One'", "16px 'M PLUS Rounded 1c'", "bold 16px 'M PLUS Rounded 1c'"]) {
+    expect(await loaded(font, 'Größe')).toBeGreaterThan(0);
+    expect(await loaded(font, '漫画')).toBeGreaterThan(0);
+  }
   await expect
-    .poll(() => page.evaluate(async () => (await (await caches.open('yomibako-shell')).keys()).some((r) => r.url.endsWith('.woff2'))))
-    .toBe(true);
+    .poll(() => page.evaluate(async () => (await (await caches.open('yomibako-shell')).keys()).filter((r) => r.url.endsWith('.woff2')).length))
+    .toBe(3);
   expect(problems).toEqual([]);
 });
