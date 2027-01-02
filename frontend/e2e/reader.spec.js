@@ -339,3 +339,17 @@ test('Fehlende Bände', async ({ page }) => {
   await page.getByRole('link', { name: 'Lücke' }).click();
   await expect(page.getByText('Es fehlen die Bände 2, 4–5')).toBeVisible();
 });
+
+test('Die Schrift kommt von Yomibako selbst und ist offline dabei', async ({ page }) => {
+  const problems = [];
+  page.on('console', (message) => /font|content security/i.test(message.text()) && problems.push(message.text()));
+  await page.goto('/#/library');
+  await expect(page.getByRole('heading', { name: 'Bibliothek' })).toBeVisible();
+  const loaded = (text) => page.evaluate(async (t) => (await document.fonts.load("16px 'Reggae One'", t)).length, text);
+  expect(await loaded('Größe')).toBeGreaterThan(0);
+  expect(await loaded('漫画')).toBeGreaterThan(0);
+  await expect
+    .poll(() => page.evaluate(async () => (await (await caches.open('yomibako-shell')).keys()).some((r) => r.url.endsWith('.woff2'))))
+    .toBe(true);
+  expect(problems).toEqual([]);
+});

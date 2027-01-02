@@ -7,7 +7,7 @@
   --accent: #c0301d;
   --on-accent: #ffffff;
   color-scheme: light;
-  font: 16px/1.5 system-ui, 'Noto Sans', 'Noto Sans JP', sans-serif;
+  font: 16px/1.5 'Reggae One', system-ui, 'Noto Sans', 'Noto Sans JP', sans-serif;
 }
 :root[data-theme='dark'] {
   --paper: #121416;

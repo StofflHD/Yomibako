@@ -60,6 +60,7 @@ COOKIE = "yomibako_session"
 # Browser ohne Anmeldung. Getrennt, damit ihr Lesestand ein An- und Abmelden übersteht.
 GUEST_COOKIE = "yomibako_browser"
 mimetypes.add_type("application/manifest+json", ".webmanifest")  # fehlt Python
+mimetypes.add_type("font/woff2", ".woff2")  # kennt nicht jedes Python
 STATIC_DIR = Path(__file__).parent / "static"
 MAX_COVER = 20 * 1024 * 1024
 IMMUTABLE = "private, max-age=31536000, immutable"

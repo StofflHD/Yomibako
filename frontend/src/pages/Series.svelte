@@ -217,6 +217,6 @@
     .layout { grid-template-columns: 1fr; gap: 20px; }
     .cover { width: 150px; }
     .actions { display: grid; justify-items: end; }
-    .actions button { max-width: 130px; padding: 0; line-height: 1.25; }
+    .actions button { max-width: 150px; padding: 0; line-height: 1.25; }
   }
 </style>

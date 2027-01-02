@@ -316,4 +316,4 @@ Offene Punkte und Ideen stehen in [ROADMAP.md](ROADMAP.md).
 
 ## Lizenz
 
-[MIT](LICENSE). Für die Übersetzung enthält Yomibako unverändert [Bergamot Translator](https://github.com/browsermt/bergamot-translator) 0.4.9 unter der [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Im Repository liegen keine Mangas; die Bilder in den Screenshots erzeugt `scripts/demo_library.py`.
+[MIT](LICENSE). Für die Übersetzung enthält Yomibako unverändert [Bergamot Translator](https://github.com/browsermt/bergamot-translator) 0.4.9 unter der [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Die Schrift [Reggae One](https://github.com/fontworks-fonts/Reggae) steht unter der [SIL Open Font License 1.1](frontend/public/reggae-one-license.txt). Im Repository liegen keine Mangas; die Bilder in den Screenshots erzeugt `scripts/demo_library.py`.
