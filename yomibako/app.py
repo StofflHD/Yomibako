@@ -26,6 +26,7 @@ from . import (
     anilist,
     auth,
     backup,
+    cleanup,
     comics,
     direction,
     edits,
@@ -1595,18 +1596,10 @@ def scan_status(request: Request, admin: Admin, db: Db, online: Online):
     broken = db.execute(
         "SELECT path, error FROM books WHERE error IS NOT NULL AND NOT missing ORDER BY path"
     )
-    # Was im Papierkorb liegt, ist nicht verschwunden und soll seinen Lesestand behalten.
-    bin_paths = [LOCAL + e["path"] for e in trash.entries(config.upload_dir)]
-    missing = [
-        r
-        for r in db.execute("SELECT id, path FROM books WHERE missing ORDER BY path")
-        if not any(files.inside(r["path"], p) for p in bin_paths)
-    ]
     return {
         **request.app.state.scanner.status,
         "media_online": online,
         "untrusted_proxy": untrusted_proxy(request),
-        "missing": [{"id": r["id"], "path": str(real_path(config, r["path"]))} for r in missing],
         "media_dir": str(config.media),
         "upload_dir": str(config.upload_dir),
         "version": __version__,
@@ -1621,19 +1614,38 @@ def start_scan(request: Request, admin: Admin):
     request.app.state.scanner.trigger()
 
 
-class Purge(BaseModel):
-    ids: list[int] = Field(min_length=1)
-
-
-@api.post("/admin/missing/delete", status_code=204)
-def delete_missing(body: Purge, request: Request, admin: Admin, db: Db):
+@api.get("/admin/cleanup")
+def show_cleanup(request: Request, admin: Admin, db: Db):
     state = request.app.state
+    state.scanner.probe.forget()  # hier zählt der Stand von jetzt
+    online = state.scanner.probe.online()
+    return {"online": online, "series": cleanup.unavailable(db, state.config, online)}
+
+
+class Cleanup(BaseModel):
+    ids: list[int] = Field(min_length=1)
+    # Auch Bücher, die nur fehlen, weil der ganze Medienordner fehlt
+    offline: bool = False
+
+
+@api.post("/admin/cleanup")
+def clean_up(body: Cleanup, request: Request, admin: Admin, db: Db):
+    state = request.app.state
+    if body.offline:
+        # Vielleicht ist das NAS seit dem Anzeigen zurück: lieber neu nachsehen.
+        state.scanner.probe.forget()
+        if state.scanner.probe.online(OPEN_WAIT):
+            raise HTTPException(
+                409, "Der Medienordner ist wieder erreichbar. Es wurde nichts entfernt."
+            )
+    state.backups.create("vorher")
     with state.scanner.local_lock:
-        removed = purge(db, body.ids)
+        removed = purge(db, body.ids, body.offline)
     for book_id in removed:
         state.rar_cache.forget(book_id)
         for old in state.config.cover_dir.glob(f"{book_id}-*.webp"):
             old.unlink(missing_ok=True)
+    return {"removed": len(removed)}
 
 
 @api.get("/admin/duplicates")

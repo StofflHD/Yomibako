@@ -31,7 +31,7 @@ def test_restore_brings_everything_back(admin, local):  # noqa: F811
     assert (serie["name"], serie["folder"], serie["count"]) == ("Serie", True, 2)
     assert serie["size"] > 0 and serie["expires_at"] - serie["deleted_at"] == 30 * 86400
     # Im Papierkorb gilt nichts als verschwunden, sonst räumte jemand den Lesestand weg.
-    assert admin.get("/api/admin/scan").json()["missing"] == []
+    assert admin.get("/api/admin/cleanup").json()["series"] == []
     assert restore(admin, "Serie").status_code == 204
     assert ls(admin, "Serie")["Band 2.cbz"]["book_id"] == book
     assert marked(admin) == ([book], [book])
@@ -43,7 +43,8 @@ def test_delete_for_good(admin, local):  # noqa: F811
     ids = [e["id"] for e in bin_of(admin).values()]
     assert admin.post(f"{URL}/delete", json={"ids": ids}).status_code == 204
     assert bin_of(admin) == {} and not list((local / trash.FOLDER).iterdir())
-    assert len(admin.get("/api/admin/scan").json()["missing"]) == 3
+    groups = admin.get("/api/admin/cleanup").json()["series"]
+    assert sum(len(g["books"]) for g in groups) == 3
     assert admin.post(f"{URL}/restore", json={"ids": ids[:1]}).status_code == 404
 
 

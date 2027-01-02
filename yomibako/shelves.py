@@ -162,13 +162,17 @@ def hand_over(db: sqlite3.Connection, source: int, target: int) -> None:
         db.execute(f"DELETE FROM {table} WHERE book_id = ?", (source,))
 
 
-def purge(db: sqlite3.Connection, book_ids: list[int]) -> list[int]:
-    """Entfernt verschwundene Bücher samt Fortschritt endgültig."""
+def purge(db: sqlite3.Connection, book_ids: list[int], offline: bool = False) -> list[int]:
+    """Entfernt verschwundene Bücher samt Fortschritt, mit offline auch alle auf dem NAS."""
     removed = []
     with db:
         db.execute("BEGIN IMMEDIATE")
         for book_id in book_ids:
-            if db.execute("DELETE FROM books WHERE id = ? AND missing", (book_id,)).rowcount:
+            deleted = db.execute(
+                "DELETE FROM books WHERE id = ? AND (missing OR (? AND substr(path, 1, ?) != ?))",
+                (book_id, offline, len(LOCAL), LOCAL),
+            )
+            if deleted.rowcount:
                 db.execute("UPDATE books SET hidden_by = NULL WHERE hidden_by = ?", (book_id,))
                 removed.append(book_id)
         db.execute("DELETE FROM series WHERE id NOT IN (SELECT series_id FROM books)")

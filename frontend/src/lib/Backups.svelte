@@ -51,7 +51,7 @@
     });
   }
 
-  const kinds = { auto: t('Automatisch'), manuell: t('Von Hand'), vorher: t('Vor einer Wiederherstellung') };
+  const kinds = { auto: t('Automatisch'), manuell: t('Von Hand'), vorher: t('Vor Wiederherstellen oder Bereinigen') };
   const date = (seconds) => new Date(seconds * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   const size = (bytes) => (bytes >= 1e6 ? `${(bytes / 1e6).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB` : `${Math.ceil(bytes / 1e3)} KB`);
 </script>

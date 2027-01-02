@@ -173,15 +173,46 @@ def test_purge_only_removes_missing_books(client, config, db):
         client.get(f"/api/books/{book['id']}/cover")
     (config.media_dir / "Nordwind" / "Serie v1.cbz").unlink()
     client.app.state.scanner._scan_media(False)
-    missing = client.get("/api/admin/scan").json()["missing"]
-    assert [m["path"].endswith("Serie v1.cbz") for m in missing] == [True]
+    groups = client.get("/api/admin/cleanup").json()["series"]
+    assert [(g["state"], len(g["books"])) for g in groups] == [("gone", 1)]
+    assert groups[0]["books"][0]["path"].endswith("Serie v1.cbz") and groups[0]["books"][0]["used"]
     body = {"ids": [b["id"] for b in books]}
-    assert client.post("/api/admin/missing/delete", json=body).status_code == 204
-    assert client.get("/api/admin/scan").json()["missing"] == []
+    assert client.post("/api/admin/cleanup", json=body).json() == {"removed": 1}
+    assert client.get("/api/admin/cleanup").json() == {"online": True, "series": []}
+    assert [b["kind"] for b in client.get("/api/admin/backups").json()["backups"]].count("vorher")
     assert [b["page"] for b in shelf(client)[1]] == [1, 1]
     assert not list(config.cover_dir.glob(f"{books[0]['id']}-*"))
     # Ganze Serie weg: Auch sie verschwindet aus der Datenbank.
     shutil.rmtree(config.media_dir / "Nordwind")
     client.app.state.scanner._scan_media(False)
-    client.post("/api/admin/missing/delete", json=body)
+    client.post("/api/admin/cleanup", json=body)
     assert [r["path"] for r in db.execute("SELECT path FROM series")] == ["Andere.cbz"]
+
+
+def test_books_of_an_unreachable_nas_can_be_removed(client, config, db):
+    make_cbz(config.upload_dir / "Lokal.cbz")
+    client.app.state.scanner.scan_local()
+    _, books = shelf(client)
+    body = {"ids": [r["id"] for r in db.execute("SELECT id FROM books")]}
+    count = len(body["ids"])
+    # Erreichbar: nichts davon ist verfügbar zum Entfernen, auch nicht mit Nachdruck.
+    assert client.get("/api/admin/cleanup").json()["series"] == []
+    assert client.post("/api/admin/cleanup", json={**body, "offline": True}).status_code == 409
+    assert client.post("/api/admin/cleanup", json=body).json() == {"removed": 0}
+
+    away = config.media_dir.with_name("weg")
+    config.media_dir.rename(away)
+    found = client.get("/api/admin/cleanup").json()
+    assert not found["online"] and {g["state"] for g in found["series"]} == {"offline"}
+    listed = [b["path"] for g in found["series"] for b in g["books"]]
+    assert len(listed) == count - 1 and not any("Lokal" in path for path in listed)
+    # Ohne ausdrücklichen Wunsch bleibt alles; lokale Bücher sind nie betroffen.
+    assert client.post("/api/admin/cleanup", json=body).json() == {"removed": 0}
+    answer = client.post("/api/admin/cleanup", json={**body, "offline": True})
+    assert answer.json() == {"removed": count - 1}
+    assert [r["path"] for r in db.execute("SELECT path FROM books")] == ["@lokal/Lokal.cbz"]
+
+    # Die Dateien sind unberührt: Kommt das NAS zurück, sind die Bücher wieder da.
+    away.rename(config.media_dir)
+    client.app.state.scanner._scan_media(False)
+    assert len(shelf(client)[1]) == len(books)

@@ -82,10 +82,11 @@ test('Dateien verwalten', async ({ page }) => {
 
   // Erst jetzt gilt das Buch als verschwunden und lässt sich endgültig entfernen.
   await page.getByRole('link', { name: 'Verwaltung' }).click();
-  await page.getByText('Ein verschwundenes Buch').click();
+  const cleanup = page.getByRole('region', { name: 'Bereinigen' });
+  await expect(cleanup.getByText('Datei nicht mehr da')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Einträge entfernen' }).click();
-  await expect(page.getByText('verschwundenes Buch')).toHaveCount(0);
+  await cleanup.getByRole('button', { name: 'Auswahl entfernen (1)' }).click();
+  await expect(cleanup.getByText('Alle Bücher sind verfügbar.')).toBeVisible();
 });
 
 test('Ganze Ordner hochladen', async ({ page }, info) => {
@@ -201,7 +202,7 @@ test('Sichern und wiederherstellen', async ({ page }) => {
   await panel.getByLabel('Sicherungsdatei').setInputFiles(file);
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
   await login(page, '/#/admin');
-  await expect(panel.getByText('Vor einer Wiederherstellung')).toBeVisible();
+  await expect(panel.getByText('Vor Wiederherstellen oder Bereinigen').first()).toBeVisible();
   await expect(page.locator('li strong', { hasText: 'spaeter' })).toHaveCount(0);
 });
 

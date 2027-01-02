@@ -4,6 +4,7 @@
   import { api } from '../lib/api.js';
   import Access from '../lib/Access.svelte';
   import Backups from '../lib/Backups.svelte';
+  import Cleanup from '../lib/Cleanup.svelte';
   import ComicSources from '../lib/ComicSources.svelte';
   import Duplicates from '../lib/Duplicates.svelte';
   import Nas from '../lib/Nas.svelte';
@@ -29,13 +30,6 @@
 
   async function startScan() {
     await api.post('/admin/scan');
-    await loadScan();
-  }
-  async function purge() {
-    const ids = scan.missing.map((book) => book.id);
-    const what = ids.length === 1 ? t('einen Eintrag') : t('{0} Einträge', ids.length);
-    if (!confirm(t('{0}{1} endgültig entfernen? Lesefortschritt und Lesezeichen dieser Bücher gehen bei allen verloren.', what[0].toUpperCase(), what.slice(1)))) return;
-    await api.post('/admin/missing/delete', { ids });
     await loadScan();
   }
   async function add(event) {
@@ -100,16 +94,10 @@
           <ul class="list">{#each scan.broken as book (book.path)}<li><code>{book.path}</code><p class="muted">{tr(book.error)}</p></li>{/each}</ul>
         </div>
       {/if}
-      {#if scan.missing.length}
-        <details>
-          <summary>{scan.missing.length === 1 ? t('Ein verschwundenes Buch') : t('{0} verschwundene Bücher', scan.missing.length)}</summary>
-          <p class="muted">{t('Diese Dateien gibt es nicht mehr. Der Lesestand bleibt gespeichert, falls sie zurückkommen. Sind sie endgültig weg, kannst du hier aufräumen.')}</p>
-          <ul class="list missing">{#each scan.missing as book (book.id)}<li><code>{book.path}</code></li>{/each}</ul>
-          <button class="danger" onclick={purge}>{t('Einträge entfernen')}</button>
-        </details>
-      {/if}
       <p class="muted">Yomibako {scan.version}</p>
     </section>
+
+    <Cleanup running={scan.running} oncheck={startScan} />
 
     <Nas onchange={loadScan} />
 
@@ -168,7 +156,4 @@
 <style>
   .page { max-width: 760px; }
   code { overflow-wrap: anywhere; }
-  summary { cursor: pointer; font-weight: 600; }
-  details[open] > * + * { margin-top: 12px; }
-  .missing { max-height: 40vh; overflow: auto; }
 </style>

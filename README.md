@@ -207,6 +207,15 @@ Jedes Heft braucht eine Abfrage. Ist das Kontingent aufgebraucht, machst du spä
 
 Die Daten der [Grand Comics Database](https://www.comics.org/) stehen unter [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Das Vorgehen beim Zuordnen stammt von [ComicTagger](https://github.com/comictagger/comictagger).
 
+### Bereinigen
+
+**Verwaltung → Bereinigen** zeigt Mangas und Comics, die nicht mehr verfügbar sind, und entfernt sie aus Yomibako. Dateien löscht das nicht, auch nicht auf dem NAS.
+
+- **Datei nicht mehr da:** Der letzte Scan hat sie nicht mehr gefunden. Diese Bücher sind schon aus der Bibliothek verschwunden und hier vorausgewählt.
+- **Medienordner nicht erreichbar:** Das ganze NAS fehlt. Entferne die Bücher nur, wenn es den Ordner so nicht mehr gibt. Kommt er zurück, erscheinen sie wieder, aber ohne Lesestand.
+
+Lesestände und Lesezeichen der entfernten Bücher gehen verloren. Vorher legt Yomibako eine Sicherung an, die du unter **Sicherung** wiederherstellen kannst.
+
 ### Server-Einstellungen
 
 Unter **Verwaltung → Server-Einstellungen** stehen alle Werte aus `/etc/yomibako.env`: Ordner, Scan-Abstand, Platz für entpackte Bücher, Abmeldefrist, vertraute Proxys, Adresse und Port. Yomibako prüft neue Werte und startet beim Speichern kurz neu.

@@ -168,5 +168,6 @@
   "Die Antwort ist zu groß: {0}": "The answer is too large: {0}",
   "Die erlaubten Abfragen sind aufgebraucht, versuch es später erneut: {0}": "The allowed requests are used up, try again later: {0}",
   "Nicht gefunden: {0}": "Not found: {0}",
-  "Die Abfrage ist fehlgeschlagen: {0}": "The request failed: {0}"
+  "Die Abfrage ist fehlgeschlagen: {0}": "The request failed: {0}",
+  "Der Medienordner ist wieder erreichbar. Es wurde nichts entfernt.": "The media folder is available again. Nothing was removed."
 }

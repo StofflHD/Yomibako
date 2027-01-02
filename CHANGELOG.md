@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.39.0
+
+- **Verwaltung → Bereinigen** entfernt Mangas und Comics, die nicht mehr verfügbar sind. Das geht jetzt auch, wenn der ganze Medienordner weg ist, etwa nach einem Umzug auf ein anderes NAS. Vorher entsteht eine Sicherung, Dateien werden nicht gelöscht.
+
 ## 0.38.0
 
 - Reggae One nur noch für Logo und Überschriften. Alles andere steht in M PLUS Rounded 1c, das ist in langen Listen besser lesbar.
