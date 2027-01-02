@@ -304,15 +304,36 @@ pub fn stem(path: &Path) -> String {
     }
 }
 
-fn output_path(item: &Item, options: &Options) -> Result<PathBuf> {
-    let stem = match &item.name {
-        Some(name) if options.retitle => name.clone(),
-        _ => stem(&item.path),
-    };
-    let directory = match &options.target {
+/// Der Ordner, in dem das Ergebnis landet
+pub fn directory(item: &Item, options: &Options) -> PathBuf {
+    match &options.target {
         Some(target) => target.join(&item.folder),
         None => item.path.parent().unwrap_or(Path::new(".")).into(),
+    }
+}
+
+/// Vorschau: bisherige und neue Namen der Seiten, in Lesereihenfolge. Ändert nichts.
+pub fn page_names(item: &Item, options: &Options) -> Result<Vec<(String, String)>> {
+    let Some(kind) = archive::detect(&item.path)? else {
+        return Err("Das ist kein RAR-, 7-Zip- oder ZIP-Archiv.".into());
     };
+    let names = archive::names(&item.path, kind)?;
+    let plan = names::plan(&names, &new_stem(item, options), is_image);
+    let mut pages: Vec<_> = plan.into_iter().map(|(old, new)| (old.to_string(), new)).collect();
+    pages.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(pages)
+}
+
+fn new_stem(item: &Item, options: &Options) -> String {
+    match &item.name {
+        Some(name) if options.retitle => name.clone(),
+        _ => stem(&item.path),
+    }
+}
+
+fn output_path(item: &Item, options: &Options) -> Result<PathBuf> {
+    let stem = new_stem(item, options);
+    let directory = directory(item, options);
     fs::create_dir_all(&directory)
         .map_err(|e| format!("Der Zielordner lässt sich nicht anlegen: {e}"))?;
     Ok(directory.join(format!("{stem}.cbz")))

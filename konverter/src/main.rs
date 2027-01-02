@@ -1,6 +1,8 @@
 //! Das Fenster: Dateien oder Ordner hineinziehen, Haken setzen, starten.
 #![windows_subsystem = "windows"]
 
+mod advanced;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, Color32, RichText};
 use konverter::job::{self, Item, Options, Outcome};
+use konverter::series::Episode;
 use konverter::title::Title;
 
 fn main() -> eframe::Result {
@@ -15,7 +18,7 @@ fn main() -> eframe::Result {
         eframe::icon_data::from_png_bytes(include_bytes!("../../frontend/public/icon-192.png"));
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Yomibako Konverter")
-        .with_inner_size([760.0, 680.0])
+        .with_inner_size([860.0, 760.0])
         .with_min_inner_size([560.0, 480.0]);
     if let Ok(icon) = icon {
         viewport = viewport.with_icon(icon);
@@ -74,9 +77,16 @@ struct Book {
     /// Selbst eingetragen; sonst gilt, was sich aus dem bisherigen Namen ergibt.
     title: Option<String>,
     year: Option<String>,
+    /// Für das erweiterte Umbenennen
+    episode: Episode,
+    problem: Option<&'static str>,
 }
 
 struct App {
+    /// Erweitert umbenennen statt umwandeln
+    renaming: bool,
+    advanced: advanced::Advanced,
+    advanced_pages: bool,
     inputs: Vec<PathBuf>,
     books: Vec<Book>,
     /// Serie, Verlag und Jahr für alle Bücher
@@ -93,6 +103,9 @@ impl App {
     fn new(inputs: Vec<PathBuf>) -> Self {
         let options = Options { compress: true, ..Default::default() };
         let mut app = Self {
+            renaming: false,
+            advanced: Default::default(),
+            advanced_pages: false,
             inputs,
             books: Vec::new(),
             common: Title::default(),
@@ -128,7 +141,11 @@ impl App {
                     None => {
                         let stem = job::stem(&item.path);
                         let year = Some(Title::parse(&stem).year).filter(|y| !y.is_empty());
-                        Book { item, state: State::Waiting, stem, title: None, year }
+                        let folder = item.path.parent().and_then(|f| f.file_name());
+                        let episode =
+                            Episode::parse(&stem, &folder.unwrap_or_default().to_string_lossy());
+                        let (state, problem) = (State::Waiting, None);
+                        Book { item, state, stem, title: None, year, episode, problem }
                     }
                 }
             })
@@ -138,6 +155,9 @@ impl App {
             for book in &mut self.books {
                 book.year.take_if(|year| *year == self.common.year);
             }
+        }
+        if self.renaming {
+            self.group();
         }
     }
 
@@ -177,6 +197,11 @@ impl App {
     /// Die Optionen, wie sie nach den sichtbaren Haken gelten.
     fn chosen(&self) -> Options {
         let mut options = self.options.clone();
+        if self.renaming {
+            options.compress = false;
+            options.rename = self.advanced_pages;
+            options.retitle = true;
+        }
         options.webp &= options.compress;
         if !self.other_folder {
             options.target = None;
@@ -188,16 +213,29 @@ impl App {
         let (sender, receiver) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let options = self.chosen();
-        let names: Vec<_> = self.books.iter().map(|b| self.details(b).file_name()).collect();
-        for (book, name) in self.books.iter_mut().zip(names) {
-            book.item.name = name;
-            book.state = State::Waiting;
+        let mut left_out = Default::default();
+        if self.renaming {
+            left_out = self.left_out(); // die Namen stehen schon fest
+        } else {
+            let names: Vec<_> = self.books.iter().map(|b| self.details(b).file_name()).collect();
+            for (book, name) in self.books.iter_mut().zip(names) {
+                book.item.name = name;
+            }
         }
-        let items: Vec<Item> = self.books.iter().map(|book| book.item.clone()).collect();
+        let mut items: Vec<(usize, Item)> = Vec::new();
+        for (index, book) in self.books.iter_mut().enumerate() {
+            book.state = match left_out.get(&index) {
+                Some(reason) => State::Note(reason.to_string()),
+                None => State::Waiting,
+            };
+            if !left_out.contains_key(&index) {
+                items.push((index, book.item.clone()));
+            }
+        }
         self.total = (0, 0);
         self.work = Some((receiver, cancel.clone()));
         std::thread::spawn(move || {
-            for (number, item) in items.iter().enumerate() {
+            for (number, item) in items {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
@@ -206,7 +244,7 @@ impl App {
                     context.request_repaint();
                 };
                 report(0, 0);
-                let result = job::process(item, &options, &cancel, &report);
+                let result = job::process(&item, &options, &cancel, &report);
                 let _ = sender.send(Message::Result(number, result));
             }
             let _ = sender.send(Message::Finished);
@@ -216,7 +254,7 @@ impl App {
 
     fn receive(&mut self) {
         let Some((receiver, _)) = &self.work else { return };
-        let mut finished = false;
+        let (mut finished, retitle) = (false, self.chosen().retitle);
         for message in receiver.try_iter() {
             match message {
                 Message::Progress(item, done, all) => {
@@ -227,7 +265,7 @@ impl App {
                         Ok(Outcome::Done { output, before, after, note }) => {
                             self.total = (self.total.0 + before, self.total.1 + after);
                             let mut text = job::comparison(before, after);
-                            if self.options.retitle {
+                            if retitle {
                                 let name = output.file_name().unwrap_or_default();
                                 text = format!("{}, {text}", name.to_string_lossy());
                             }
@@ -287,7 +325,10 @@ impl App {
         if self.options.retitle {
             ui.indent("namen", |ui| self.fields(ui));
         }
+    }
 
+    /// Wohin die Ergebnisse kommen und was aus den Originalen wird
+    fn places(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.label("Ergebnis:");
@@ -314,9 +355,10 @@ impl App {
                     &mut self.options.delete,
                     "Originale nach erfolgreicher Prüfung löschen",
                 );
-                let only_names = self.options.retitle
-                    && !self.options.compress
-                    && !self.options.rename
+                let chosen = self.chosen();
+                let only_names = chosen.retitle
+                    && !chosen.compress
+                    && !chosen.rename
                     && self
                         .books
                         .iter()
@@ -363,11 +405,6 @@ impl App {
     }
 
     fn list(&mut self, ui: &mut egui::Ui) {
-        let (green, red) = if ui.visuals().dark_mode {
-            (Color32::from_rgb(110, 200, 130), Color32::from_rgb(240, 120, 110))
-        } else {
-            (Color32::from_rgb(30, 120, 60), Color32::from_rgb(180, 40, 30))
-        };
         let (retitle, idle) = (self.options.retitle, self.work.is_none());
         let editable = retitle && !self.finished && self.books.len() > 1;
         let line = ui.text_style_height(&egui::TextStyle::Body);
@@ -398,16 +435,7 @@ impl App {
                                     Some(name) => RichText::new(format!("wird zu {name}.cbz")),
                                     None => RichText::new("behält seinen Namen").weak(),
                                 },
-                                State::Waiting => RichText::new("wartet").weak(),
-                                State::Running(_, 0) => RichText::new("wird gelesen …"),
-                                State::Running(done, all) => {
-                                    RichText::new(format!("Datei {done} von {all}"))
-                                }
-                                State::Done(text) => {
-                                    RichText::new(format!("Fertig: {text}")).color(green)
-                                }
-                                State::Note(text) => RichText::new(text.as_str()).weak(),
-                                State::Failed(text) => RichText::new(text.as_str()).color(red),
+                                state => state_text(state, ui),
                             };
                             let full = text.text().to_owned();
                             ui.add(egui::Label::new(text).truncate()).on_hover_text(full);
@@ -461,6 +489,27 @@ impl App {
     }
 }
 
+/// Grün und Rot, auf hellem wie auf dunklem Grund lesbar
+fn colors(ui: &egui::Ui) -> (Color32, Color32) {
+    if ui.visuals().dark_mode {
+        (Color32::from_rgb(110, 200, 130), Color32::from_rgb(240, 120, 110))
+    } else {
+        (Color32::from_rgb(30, 120, 60), Color32::from_rgb(180, 40, 30))
+    }
+}
+
+fn state_text(state: &State, ui: &egui::Ui) -> RichText {
+    let (green, red) = colors(ui);
+    match state {
+        State::Waiting => RichText::new("wartet").weak(),
+        State::Running(_, 0) => RichText::new("wird gelesen …"),
+        State::Running(done, all) => RichText::new(format!("Datei {done} von {all}")),
+        State::Done(text) => RichText::new(format!("Fertig: {text}")).color(green),
+        State::Note(text) => RichText::new(text.as_str()).weak(),
+        State::Failed(text) => RichText::new(text.as_str()).color(red),
+    }
+}
+
 /// Titel und Jahr eines Buchs in der Liste
 fn row_fields(
     ui: &mut egui::Ui,
@@ -505,6 +554,15 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.add_enabled_ui(idle, |ui| {
                 ui.horizontal(|ui| {
+                    let before = self.renaming;
+                    ui.selectable_value(&mut self.renaming, false, "Umwandeln");
+                    ui.selectable_value(&mut self.renaming, true, "Erweitert umbenennen");
+                    if self.renaming != before {
+                        self.refresh(); // CBZ kommen dazu oder fallen weg
+                    }
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
                     if ui.button("Dateien hinzufügen…").clicked() {
                         let types = ["cbr", "cb7", "cbz", "rar", "7z", "zip"];
                         let dialog = rfd::FileDialog::new().add_filter("Comics und Mangas", &types);
@@ -519,7 +577,12 @@ impl eframe::App for App {
                     }
                 });
                 ui.add_space(8.0);
-                self.choices(ui);
+                if self.renaming {
+                    self.advanced_choices(ui);
+                } else {
+                    self.choices(ui);
+                }
+                self.places(ui);
             });
             ui.separator();
             if self.books.is_empty() {
@@ -530,6 +593,8 @@ impl eframe::App for App {
                         "Hier gibt es nichts zu tun."
                     });
                 });
+            } else if self.renaming {
+                self.advanced_list(ui);
             } else {
                 self.list(ui);
             }

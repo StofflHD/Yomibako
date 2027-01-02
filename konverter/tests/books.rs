@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 
 use konverter::archive::{self, Entry, Kind, Writer};
 use konverter::job::{self, Options, Outcome};
+use konverter::series::Episode;
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -393,4 +394,28 @@ fn new_archive_name_with_everything_else() {
     let options = Options { target: Some(target.clone()), ..Default::default() };
     assert!(done(&[retitle(&folder.0.join("D.cbz"), "E", options)]));
     assert!(target.join("E.cbz").exists() && folder.0.join("D.cbz").exists());
+}
+
+#[test]
+fn the_preview_shows_what_really_happens() {
+    let folder = Folder::new("vorschau");
+    let path = folder.0.join("serie 3 - titel.cbz");
+    book(
+        &path,
+        &[("b/2.png", png(3)), ("b/10.png", png(5)), ("a/1.png", png(7)), ("x.txt", b"x".into())],
+        b"",
+    );
+    let options = Options { rename: true, retitle: true, ..Default::default() };
+    let mut items = job::collect(&[path], &options);
+    items[0].name = Episode::parse("serie 3 - titel", "").file_name(2);
+    let preview = job::page_names(&items[0], &options).unwrap();
+    let old: Vec<&str> = preview.iter().map(|(old, _)| old.as_str()).collect();
+    assert_eq!(old, ["a/1.png", "b/2.png", "b/10.png"]);
+    assert_eq!(folder.names(), ["serie 3 - titel.cbz"]); // noch nichts geändert
+
+    assert!(done(&[job::process(&items[0], &options, &AtomicBool::new(false), &|_, _| ())]));
+    let new = content(&folder.0.join("serie - 03 - titel.cbz"));
+    let mut expected: Vec<String> = preview.into_iter().map(|(_, new)| new).collect();
+    expected.push("x.txt".into());
+    assert_eq!(new.keys().cloned().collect::<Vec<_>>(), expected);
 }

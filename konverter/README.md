@@ -28,6 +28,24 @@ Den Haken bei **Archive umbenennen** setzen und die Felder ausfüllen. Der Name 
 - Kommt Umwandeln, Verkleinern oder das Benennen der Seiten dazu, hält Yomibako das Ergebnis für ein neues Buch. Soll der Lesestand bleiben, mach es in zwei Schritten: erst umwandeln, Yomibako scannen lassen, dann umbenennen.
 - Ein vorhandenes Buch wird nie überschrieben. Heißen zwei gleich, wird das zweite übersprungen.
 
+## Erweitert umbenennen
+
+Für ganze Serien auf einmal. Oben auf **Erweitert umbenennen** wechseln und die Ordner hineinziehen. Der Konverter erkennt in den Dateinamen Serie, Folgennummer, Titel, Verlag und Jahr und fasst die Bücher nach Serien zusammen. Der Name lautet danach `SERIE - NUMMER - TITEL (VERLAG, ERSCHEINUNGSJAHR)`.
+
+| Vorher | Nachher |
+|---|---|
+| `Asterix 3 - Die Goten (1970).cbz` | `Asterix - 03 - Die Goten (1970).cbz` |
+| `Blume_v1.cbz` | `Blume - v01.cbz` |
+| `03 - Die Goten.cbz` im Ordner `Asterix` | `Asterix - 03 - Die Goten.cbz` |
+
+- **Serie:** Einmal ändern, und alle Bücher darunter heißen so. Ein Eintrag bei Verlag oder Jahr gilt ebenfalls für alle. Serien ohne Haken bleiben, wie sie sind.
+- **Folgennummern** bleiben erhalten und beginnen mit einer Null: bis Folge 9 `01`, bis Folge 99 `001`, darüber `0001`. So sortiert sie jedes Programm richtig. Unter **Folgennummern** lassen sich stattdessen 2, 3 oder 4 Stellen festlegen. Dann bekommt eine Null nur, wer weniger Stellen hat. Wörter wie `Band` und `v` vor der Nummer bleiben stehen.
+- **Vorschau:** Unter jedem Buch steht der neue Name. Nummer, Titel und Jahr lassen sich dort einzeln ändern. Geändert wird erst mit **Starten**. Rot markierte Bücher werden ausgelassen, etwa wenn zwei gleich heißen würden.
+- **Seiten in den Archiven:** Mit dem Haken bei **Auch die Seiten in den Archiven umbenennen** heißen sie wie das Archiv, zum Beispiel `Asterix - 03 - Die Goten - 001.jpg`. **Seiten…** zeigt vorher die neuen Namen.
+- Zusätze in Klammern hinter der Nummer, etwa `(Digital)`, fallen weg. CBR und CB7 werden beim Umbenennen zu CBZ.
+
+Für den Lesestand in Yomibako gilt dasselbe wie oben: Er bleibt, wenn sich bei CBZ nur der Dateiname ändert.
+
 ## Seiten umbenennen
 
 - Nur umbenennen geht auch: den Haken bei „Seiten verlustfrei verkleinern“ wegnehmen und den bei „Seiten nach dem Archiv benennen“ setzen. Die Bilder selbst bleiben dann Byte für Byte gleich.
@@ -63,6 +81,12 @@ Nur umbenennen: `yomibako-konverter-cli.exe --umbenennen "D:\Manga"`. Archive um
 
 ```bat
 yomibako-konverter-cli.exe --serie "Asterix" --verlag "Ehapa" --jahr 1968 "D:\Comics\Asterix"
+```
+
+Ganze Serien umbenennen, erst als Vorschau. Ohne `--vorschau` wird es ausgeführt, mit `--umbenennen` auch für die Seiten:
+
+```bat
+yomibako-konverter-cli.exe --erweitert --serie "Asterix" --vorschau "D:\Comics\Asterix"
 ```
 
 `--hilfe` zeigt alle Optionen.

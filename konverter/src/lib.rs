@@ -5,4 +5,5 @@ pub mod image;
 pub mod job;
 mod names;
 mod rar;
+pub mod series;
 pub mod title;

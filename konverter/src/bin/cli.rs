@@ -1,10 +1,12 @@
 //! Dasselbe wie das Fenster, für die Eingabeaufforderung und die Aufgabenplanung.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 use konverter::job::{self, Options, Outcome};
+use konverter::series::{self, Episode};
 use konverter::title::{Title, is_year};
 
 const HELP: &str = "\
@@ -20,6 +22,11 @@ Aufruf: yomibako-konverter-cli [Optionen] DATEI|ORDNER ...
   --titel NAME     Nicht Angegebenes kommt aus dem bisherigen Dateinamen,
   --verlag NAME    --titel geht nur bei einem einzelnen Buch.
   --jahr JJJJ
+  --erweitert      Archive nach Serien umbenennen: SERIE - NUMMER - TITEL. Nummern
+                   bleiben erhalten und beginnen mit einer Null. Dazu passen --serie,
+                   --verlag und --jahr.
+  --stellen ZAHL   dabei Nummern auf so viele Stellen auffüllen
+  --vorschau       nur zeigen, wie alles heißen würde, und nichts ändern
   --loeschen       Originale nach erfolgreicher Prüfung löschen
                    (sonst heißen sie danach „Name.cbr.original“)
   --ziel ORDNER    Ergebnisse dort ablegen, Originale nicht anfassen
@@ -27,6 +34,7 @@ Aufruf: yomibako-konverter-cli [Optionen] DATEI|ORDNER ...
 
 fn main() -> ExitCode {
     let (mut options, mut inputs) = (Options::default(), Vec::new());
+    let (mut advanced, mut digits, mut preview) = (false, 0, false);
     let (mut series, mut title, mut publisher, mut year) = (None, None, None, None);
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
@@ -47,6 +55,15 @@ fn main() -> ExitCode {
                     _ => &mut year,
                 };
                 *field = Some(value);
+            }
+            Some("--erweitert") => (advanced, options.retitle) = (true, true),
+            Some("--vorschau") => preview = true,
+            Some("--stellen") => {
+                let value = arguments.next().and_then(|v| v.to_str()?.parse().ok());
+                match value.filter(|digits| (1..=9).contains(digits)) {
+                    Some(value) => digits = value,
+                    None => return usage("Nach --stellen fehlt eine Zahl von 1 bis 9."),
+                }
             }
             Some("--loeschen") => options.delete = true,
             Some("--ziel") => match arguments.next() {
@@ -74,7 +91,41 @@ fn main() -> ExitCode {
     if title.is_some() && items.len() > 1 {
         return usage("--titel geht nur bei einem einzelnen Buch.");
     }
-    if options.retitle {
+    if advanced && title.is_some() {
+        return usage("--titel und --erweitert passen nicht zusammen.");
+    }
+    if digits > 0 && !advanced {
+        return usage("--stellen geht nur mit --erweitert.");
+    }
+    if advanced {
+        let mut groups = BTreeMap::new();
+        for (index, item) in items.iter().enumerate() {
+            let folder = item.path.parent().unwrap_or(Path::new(""));
+            let name = folder.file_name().unwrap_or_default().to_string_lossy();
+            let mut episode = Episode::parse(&job::stem(&item.path), &name);
+            let fields = [
+                (&mut episode.series, &series),
+                (&mut episode.publisher, &publisher),
+                (&mut episode.year, &year),
+            ];
+            for (field, value) in fields {
+                if let Some(value) = value {
+                    field.clone_from(value);
+                }
+            }
+            let key = (folder.to_path_buf(), episode.series.to_lowercase());
+            groups.entry(key).or_insert_with(Vec::new).push((index, episode));
+        }
+        for group in groups.values() {
+            let width = match digits {
+                0 => series::width(group.iter().map(|(_, episode)| episode.number.as_str())),
+                digits => digits,
+            };
+            for (index, episode) in group {
+                items[*index].name = episode.file_name(width);
+            }
+        }
+    } else if options.retitle {
         for item in &mut items {
             let stem = job::stem(&item.path);
             let old = Title::parse(&stem);
@@ -87,6 +138,20 @@ fn main() -> ExitCode {
             };
             item.name = new.file_name();
         }
+    }
+    if preview {
+        for item in &items {
+            let old = item.path.file_name().unwrap_or_default().to_string_lossy();
+            let new = item.name.clone().unwrap_or_else(|| job::stem(&item.path));
+            println!("{old} → {new}.cbz");
+            if options.rename {
+                match job::page_names(item, &options) {
+                    Ok(pages) => pages.iter().for_each(|(old, new)| println!("    {old} → {new}")),
+                    Err(error) => println!("    FEHLER. {error}"),
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
     }
     let (mut failed, mut before, mut after) = (0, 0, 0);
     for (number, item) in items.iter().enumerate() {

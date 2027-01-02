@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.41.0
+
+- Der Konverter hat eine zweite Ansicht **Erweitert umbenennen**: ganze Serien auf einmal umbenennen, Folgennummern bleiben erhalten und beginnen mit einer Null. Mit Vorschau für die Archive und für die Seiten darin.
+
 ## 0.40.1
 
 - Fährt die Maus über ein Cover, erscheint der ganze Name, auch wenn er darunter gekürzt ist.
