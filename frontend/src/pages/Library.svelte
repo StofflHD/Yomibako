@@ -12,6 +12,9 @@
   let sort = $state(initial.get('sort') ?? 'title');
   let series = $state(null);
   let latest = 0;
+  let heading = $state();
+  let screen = $state(0);
+  let length = $state(0);
 
   $effect(() => {
     const query = new URLSearchParams({ q, status, sort }).toString();
@@ -23,10 +26,17 @@
     }, untrack(() => series) ? 200 : 0); // sonst löst jedes Ergebnis die nächste Abfrage aus
     return () => clearTimeout(timer);
   });
+
+  function toTop() {
+    window.scrollTo(0, 0);
+    heading.focus({ preventScroll: true }); // mit der Tastatur geht es oben weiter
+  }
 </script>
 
+<svelte:window bind:innerHeight={screen} />
+
 <div class="stack">
-  <h1>{t('Bibliothek')}</h1>
+  <h1 bind:this={heading} tabindex="-1">{t('Bibliothek')}</h1>
   <div class="row">
     <input class="search" type="search" placeholder={t('Titel oder Autor suchen')} aria-label={t('Titel oder Autor suchen')} bind:value={q} />
     <select aria-label={t('Lesestatus')} bind:value={status}>
@@ -44,7 +54,10 @@
     </select>
   </div>
   {#if series?.length}
-    <Kinds mangas={series.filter((s) => !s.comic)} comics={series.filter((s) => s.comic)} />
+    <div bind:clientHeight={length}>
+      <Kinds mangas={series.filter((s) => !s.comic)} comics={series.filter((s) => s.comic)} />
+    </div>
+    {#if length > screen}<button class="top" onclick={toTop}>{t('Zum Anfang')}</button>{/if}
   {:else if series}
     <p class="muted">{t('Keine Serie gefunden.')}</p>
   {/if}
@@ -53,4 +66,6 @@
 <style>
   .search { flex: 1 1 240px; }
   select { flex: 0 1 auto; }
+  h1:focus { outline: none; }
+  .top { justify-self: center; }
 </style>

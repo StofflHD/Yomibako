@@ -171,6 +171,19 @@ test('Die Bibliothek lädt nur bei Änderungen neu', async ({ page }) => {
   expect(calls).toBe(2);
 });
 
+test('Vom Ende der Bibliothek zurück zum Anfang', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'Zum Anfang' });
+  await page.setViewportSize({ width: 400, height: 500 });
+  await page.goto('/#/library');
+  await button.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await button.click();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // Passt alles auf den Bildschirm, braucht es den Knopf nicht.
+  await page.getByRole('searchbox').fill('Bergwacht');
+  await expect(button).toHaveCount(0);
+});
+
 test('Offline lesen und den Lesestand nachtragen', async ({ page, context }) => {
   await page.goto('/#/library');
   await page.evaluate(() => navigator.serviceWorker.ready);

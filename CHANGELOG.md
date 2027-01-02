@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.40.0
+
+- In der Bibliothek steht am Ende der Liste der Knopf „Zum Anfang“.
+
 ## 0.39.0
 
 - **Verwaltung → Bereinigen** entfernt Mangas und Comics, die nicht mehr verfügbar sind. Das geht jetzt auch, wenn der ganze Medienordner weg ist, etwa nach einem Umzug auf ein anderes NAS. Vorher entsteht eine Sicherung, Dateien werden nicht gelöscht.
